@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { joinWaitlist, type WaitlistState } from "@/app/actions/waitlist";
 import { SubmitButton } from "@/components/action-form";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
@@ -16,6 +16,13 @@ export function WaitlistForm() {
   // values change; otherwise the role would reset to blank.
   const v = state?.values ?? {};
   const formKey = JSON.stringify(v);
+
+  // The re-mount drops focus to the page. Move it to the outcome instead, so
+  // keyboard and screen-reader users hear what happened and stay in the form.
+  const outcomeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (state?.error || state?.message) outcomeRef.current?.focus();
+  }, [state]);
 
   return (
     <form key={formKey} action={formAction} className="space-y-4">
@@ -72,12 +79,22 @@ export function WaitlistForm() {
       </div>
 
       {state?.error ? (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p
+          ref={outcomeRef}
+          tabIndex={-1}
+          role="alert"
+          className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800 focus:outline-none"
+        >
           {state.error}
         </p>
       ) : null}
       {state?.message ? (
-        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+        <p
+          ref={outcomeRef}
+          tabIndex={-1}
+          role="status"
+          className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-800 focus:outline-none"
+        >
           {state.message}
         </p>
       ) : null}

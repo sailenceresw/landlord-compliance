@@ -55,6 +55,8 @@ test.describe("waitlist form", () => {
     await form.getByRole("button", { name: "Join the pilot" }).click();
 
     await expect(form.getByRole("alert")).toHaveText("Enter your name.");
+    // Focus moves to the error so keyboard and screen-reader users stay in the form.
+    await expect(form.getByRole("alert")).toBeFocused();
     await expect(form.getByLabel("Work email")).toHaveValue("pat@lettings.example");
     await expect(form.getByLabel("Agency or firm (optional)")).toHaveValue("Pat Lettings");
     await expect(form.getByLabel("I am a")).toHaveValue("agent");
@@ -79,7 +81,10 @@ test.describe("privacy and sign-in", () => {
   });
 
   test("does not describe Google while Google sign-in is off", async ({ page }) => {
-    test.skip(process.env.GOOGLE_AUTH_ENABLED === "true", "Google sign-in is switched on");
+    // Same rule as env.googleAuthEnabled(). It must match the value used for
+    // `npm run build`, because /privacy is rendered at build time.
+    const googleOn = ["true", "1", "yes"].includes(process.env.GOOGLE_AUTH_ENABLED?.trim().toLowerCase() ?? "");
+    test.skip(googleOn, "Google sign-in is switched on");
     await page.goto("/privacy");
     await expect(page.getByRole("cell", { name: "Google", exact: true })).toHaveCount(0);
     await page.goto("/login");

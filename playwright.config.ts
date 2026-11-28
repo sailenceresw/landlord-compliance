@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = Number(process.env.E2E_PORT ?? 3100);
+/** Fixed so it matches NEXT_PUBLIC_SITE_URL in the CI e2e job. */
+const PORT = 3100;
 
 /**
  * End-to-end tests against a production build, as the Next.js testing guide
