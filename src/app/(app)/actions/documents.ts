@@ -213,6 +213,9 @@ export async function deleteTransaction(formData: FormData) {
   const id = z.uuid().parse(formData.get("id"));
   const propertyId = z.uuid().parse(formData.get("property_id"));
   const supabase = await createSupabaseServerClient();
-  await supabase.from("transactions").delete().eq("id", id);
+  const { data } = await supabase.from("transactions").select("receipt_path").eq("id", id).single();
+  const { error } = await supabase.from("transactions").delete().eq("id", id);
+  // The property still exists, so storage access checks still pass here.
+  if (!error && data?.receipt_path) await supabase.storage.from("documents").remove([data.receipt_path]);
   revalidatePath(`/properties/${propertyId}`);
 }

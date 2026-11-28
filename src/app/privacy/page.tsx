@@ -32,7 +32,7 @@ const PROCESSORS: { name: string; purpose: string; data: string; location: strin
   {
     name: "Anthropic",
     purpose: "Reading the dates, type and amounts on a certificate or receipt you upload",
-    data: "The uploaded file, only when you upload it. The result is shown to you to confirm before anything is saved.",
+    data: "The whole uploaded file, including anything printed on it, only when you upload it. The result is shown to you to confirm before anything is saved.",
     location: "United States",
   },
   {
@@ -46,6 +46,12 @@ const PROCESSORS: { name: string; purpose: string; data: string; location: strin
     purpose: "Taking subscription payments",
     data: "Your account email and an internal account ID. Card details go straight to Stripe and never reach us.",
     location: "United States and Ireland",
+  },
+  {
+    name: "Google",
+    purpose: "Signing in, only if you choose “Continue with Google”",
+    data: "Google confirms your name and email address to us",
+    location: "United States",
   },
   {
     name: "postcodes.io",
@@ -112,11 +118,16 @@ export default function PrivacyPage() {
             <strong>Income and expenses</strong> you record against a property.
           </li>
           <li>
-            <strong>An activity log</strong> of who added, changed or opened records and documents, with the time and
-            their email address.
+            <strong>An activity log</strong> of who added, changed or opened records and documents: their email
+            address, the time, which fields changed and non-personal values such as statuses, dates and amounts.
+            Names, contact details, street addresses and free-text notes are recorded only as &ldquo;changed&rdquo;,
+            never copied into the log.
           </li>
         </ul>
-        <p>We do not collect tenants&apos; personal details.</p>
+        <p>
+          We do not ask for tenants&apos; details. Uploaded certificates and receipts can still show other people&apos;s
+          names or addresses, such as an occupant named on a gas safety record, so treat them as personal data.
+        </p>
       </Section>
 
       <Section title="Why we use it, and our lawful basis">
@@ -145,8 +156,8 @@ export default function PrivacyPage() {
 
       <Section title="Who we share it with">
         <p>
-          We use these services to run {APP_NAME}. Each receives only what it needs, under a contract that limits
-          its use of the data. We do not sell personal data or use it for advertising.
+          We use these services to run {APP_NAME}, each under a contract that limits its use of the data. The table
+          shows exactly what each one receives. We do not sell personal data or use it for advertising.
         </p>
         <div className="not-prose mt-4 overflow-x-auto rounded-lg border border-zinc-200 bg-white">
           <table className="w-full text-left text-sm">
@@ -171,8 +182,7 @@ export default function PrivacyPage() {
           </table>
         </div>
         <p>
-          If you sign in with Google, Google confirms your email address to us. Your account data is stored in
-          London. Where a service above is outside the UK, the transfer is protected by safeguards approved under UK
+          Your account data is stored in London. Where a service above is outside the UK, the transfer is protected by safeguards approved under UK
           data protection law, such as the International Data Transfer Addendum.
         </p>
       </Section>
@@ -186,7 +196,10 @@ export default function PrivacyPage() {
 
       <Section title="How long we keep it">
         <ul>
-          <li>Account, landlord and property data: while the account is open, then deleted within 90 days of closure.</li>
+          <li>
+            Account, landlord and property data: while the account is open, then deleted within 90 days of closure.
+            Deleting a property also deletes its uploaded documents.
+          </li>
           <li>
             Income, expense and receipt records: up to 6 years, because HMRC can ask landlords to show records for that
             long.

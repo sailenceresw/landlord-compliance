@@ -147,6 +147,32 @@ export async function deleteProperty(formData: FormData) {
   const id = z.uuid().parse(formData.get("id"));
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.from("properties").select("landlord_id").eq("id", id).single();
+  if (!data) redirect("/dashboard");
+  // Files first: storage access is checked against the property, so once the
+  // row is gone nobody could delete them. Deleting the row cascades to the
+  // certificate and transaction rows.
+  await removePropertyFiles(supabase, id);
   await supabase.from("properties").delete().eq("id", id);
-  redirect(data ? `/landlords/${data.landlord_id}` : "/dashboard");
+  redirect(`/landlords/${data.landlord_id}`);
+}
+
+/**
+ * Removes every file stored for a property. Objects live under
+ * '<property_id>/', so listing the folder also catches uploads whose
+ * certificate or transaction was never saved.
+ */
+async function removePropertyFiles(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, propertyId: string) {
+  const bucket = supabase.storage.from("documents");
+  const pageSize = 100;
+  for (;;) {
+    // Always read the first page: each pass deletes what the last one listed.
+    const { data: objects, error } = await bucket.list(propertyId, { limit: pageSize });
+    if (error) throw new Error("Could not list the property's documents");
+    if (!objects?.length) return;
+    const { data: removed, error: removeError } = await bucket.remove(objects.map((o) => `${propertyId}/${o.name}`));
+    // Storage reports success with nothing removed when access is denied;
+    // stop rather than list the same objects forever.
+    if (removeError || !removed?.length) throw new Error("Could not delete the property's documents");
+    if (objects.length < pageSize) return;
+  }
 }
