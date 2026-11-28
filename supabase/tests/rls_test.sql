@@ -175,6 +175,28 @@ exception when insufficient_privilege then
   raise notice 'ok: anon cannot call access helpers';
 end $$;
 
+-- The waitlist is closed to the public API: only the website's server writes
+-- to it (through join_waitlist as service_role), so the honeypot and rate
+-- limit cannot be bypassed with the public key.
+do $$ begin
+  insert into public.waitlist (email, name, role) values ('spam@bot.test', 'Spam', 'agent');
+  raise exception 'FAIL: anon inserted into the waitlist directly';
+exception when insufficient_privilege then
+  raise notice 'ok: anon cannot write to the waitlist directly';
+end $$;
+do $$ begin
+  perform count(*) from public.waitlist;
+  raise exception 'FAIL: anon read the waitlist';
+exception when insufficient_privilege then
+  raise notice 'ok: anon cannot read the waitlist';
+end $$;
+do $$ begin
+  perform public.join_waitlist('spam@bot.test', 'Spam', 'agent', null, null, false, null, null);
+  raise exception 'FAIL: anon called join_waitlist';
+exception when insufficient_privilege then
+  raise notice 'ok: anon cannot call join_waitlist';
+end $$;
+
 -- Signed-in users can call the app RPCs but not the internal lookups, which
 -- would reveal which organisation owns any property id they know.
 reset role;
@@ -185,6 +207,38 @@ do $$ begin
   raise exception 'FAIL: signed-in user called property_org';
 exception when insufficient_privilege then
   raise notice 'ok: property_org is internal only';
+end $$;
+do $$ begin
+  perform count(*) from public.waitlist;
+  raise exception 'FAIL: signed-in user read the waitlist';
+exception when insufficient_privilege then
+  raise notice 'ok: signed-in users cannot read the waitlist';
+end $$;
+
+-- The website's server joins people up through join_waitlist.
+reset role;
+set role service_role;
+select pg_temp.assert(public.join_waitlist('Pat@Lettings.test', 'Pat Agent', 'agent', null, 120, false, null, 'ip-a') = 'ok',
+                      'the server can add a waitlist sign-up');
+-- Coming back to ask for a pilot updates the same row; blank answers keep old ones.
+select public.join_waitlist('pat@LETTINGS.test', 'Pat Agent', 'agent', 'Pat Lettings', null, true, null, 'ip-a');
+select public.join_waitlist('pat@lettings.test', 'Pat Agent', 'agent', null, null, false, null, 'ip-a');
+select pg_temp.assert((select count(*) = 1 and bool_and(wants_pilot) and min(portfolio_size) = 120
+                              and min(organisation) = 'Pat Lettings' and min(email) = 'pat@lettings.test'
+                       from public.waitlist where lower(email) = 'pat@lettings.test'),
+                      'a repeat sign-up merges into one row and keeps a pilot request');
+-- At most 5 new sign-ups an hour from one address; known emails can still update.
+select public.join_waitlist('n' || i || '@spam.test', 'N', 'landlord', null, null, false, null, 'ip-b')
+  from generate_series(1, 5) i;
+select pg_temp.assert(public.join_waitlist('n6@spam.test', 'N', 'landlord', null, null, false, null, 'ip-b') = 'throttled',
+                      'a sixth new sign-up from one address in an hour is throttled');
+select pg_temp.assert(public.join_waitlist('n1@spam.test', 'N', 'landlord', null, null, true, null, 'ip-b') = 'ok',
+                      'a throttled address can still update an existing sign-up');
+do $$ begin
+  perform public.join_waitlist('x@y.test', 'X', 'tenant', null, null, false, null, null);
+  raise exception 'FAIL: unknown waitlist role accepted';
+exception when check_violation then
+  raise notice 'ok: waitlist role is checked';
 end $$;
 
 reset role;

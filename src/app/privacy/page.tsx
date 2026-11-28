@@ -118,6 +118,11 @@ export default function PrivacyPage() {
             <strong>Income and expenses</strong> you record against a property.
           </li>
           <li>
+            <strong>Pilot and waitlist sign-ups:</strong> name, email, whether you are an agent, accountant or
+            landlord, your firm, portfolio size, whether you want a pilot, and any note you add. To stop spam we also
+            keep a one-way, keyed hash of your IP address, which cannot be turned back into the address.
+          </li>
+          <li>
             <strong>An activity log</strong> of who added, changed or opened records and documents: their email
             address, the time, which fields changed and non-personal values such as statuses, dates and amounts.
             Names, contact details, street addresses and free-text notes are recorded only as &ldquo;changed&rdquo;,
@@ -146,6 +151,10 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>To take payment</strong> (contract), through Stripe.
+          </li>
+          <li>
+            <strong>To contact you about the pilot</strong> if you joined the waitlist (legitimate interests). We do
+            not add you to marketing lists.
           </li>
         </ul>
         <p>
@@ -204,6 +213,7 @@ export default function PrivacyPage() {
             Income, expense and receipt records: up to 6 years, because HMRC can ask landlords to show records for that
             long.
           </li>
+          <li>Pilot and waitlist sign-ups: until 12 months after launch, or sooner if you ask us to remove you.</li>
           <li>
             The activity log: up to 6 years, so agents can show what was done and when. It outlives deleted records on
             purpose.
