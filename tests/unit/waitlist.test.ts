@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseWaitlist } from "@/lib/domain/waitlist";
+import { HONEYPOT_FIELD, parseWaitlist } from "@/lib/domain/waitlist";
 
 function form(fields: Record<string, string>) {
   const f = new FormData();
@@ -36,16 +36,33 @@ describe("parseWaitlist", () => {
   });
 
   it("treats a filled honeypot as a bot", () => {
-    expect(parseWaitlist(form({ ...valid, website: "http://spam.example" }))).toEqual({ kind: "bot" });
+    expect(parseWaitlist(form({ ...valid, [HONEYPOT_FIELD]: "anything" }))).toEqual({ kind: "bot" });
+  });
+
+  it("does not use a field name browsers autofill for the honeypot", () => {
+    expect(HONEYPOT_FIELD).not.toMatch(/web|url|site|company|name|email|phone|address/i);
+    // A browser autofilling a "website" field must not drop a real person.
+    expect(parseWaitlist(form({ ...valid, website: "https://pat.example" })).kind).toBe("ok");
+  });
+
+  it("returns what was typed so the form can be refilled", () => {
+    const r = parseWaitlist(form({ ...valid, portfolio_size: "12.5", note: "hello", wants_pilot: "on" }));
+    expect(r).toEqual({
+      kind: "invalid",
+      error: "Enter a whole number.",
+      values: { ...valid, portfolio_size: "12.5", note: "hello", wants_pilot: "on" },
+    });
   });
 
   it.each([
     [{ ...valid, email: "not-an-email" }, "Enter a valid email address."],
     [{ ...valid, name: "   " }, "Enter your name."],
     [{ ...valid, role: "tenant" }, "Choose who you are."],
-    [{ ...valid, portfolio_size: "12.5" }, "Enter a whole number."],
     [{ ...valid, portfolio_size: "-1" }, "Enter a whole number."],
+    [{ ...valid, portfolio_size: "1e3" }, "Enter a whole number."],
+    [{ ...valid, portfolio_size: "0x10" }, "Enter a whole number."],
+    [{ ...valid, portfolio_size: "150000" }, "Enter a number up to 100,000."],
   ])("rejects %o", (fields, error) => {
-    expect(parseWaitlist(form(fields))).toEqual({ kind: "invalid", error });
+    expect(parseWaitlist(form(fields))).toMatchObject({ kind: "invalid", error });
   });
 });

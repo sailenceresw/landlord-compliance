@@ -119,7 +119,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Pilot and waitlist sign-ups:</strong> name, email, whether you are an agent, accountant or
-            landlord, your firm, portfolio size, whether you want a pilot, and any note you add.
+            landlord, your firm, portfolio size, whether you want a pilot, and any note you add. To stop spam we also
+            keep a one-way, keyed hash of your IP address, which cannot be turned back into the address.
           </li>
           <li>
             <strong>An activity log</strong> of who added, changed or opened records and documents: their email
