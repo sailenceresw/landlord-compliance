@@ -4,14 +4,17 @@ import {
   epcMeetsMinimum,
   requiredCertificates,
   type CertificateState,
+  type CertificateStatus,
   type CertificateType,
 } from "./certificates";
 import type { IsoDate } from "./dates";
 import { registrationWindow, type Region } from "./regions";
 import { isReadyToRegister, type FieldContext } from "./registration";
 
-export type ConfirmedCertificate = {
+export type ComplianceCertificate = {
   type: CertificateType;
+  /** Only "confirmed" counts. AI suggestions awaiting review never do. */
+  status: CertificateStatus;
   expires_on: IsoDate | null;
   epc_rating?: string | null;
 };
@@ -19,7 +22,8 @@ export type ConfirmedCertificate = {
 export type ComplianceInput = FieldContext & {
   registrationStatus: "not_started" | "in_progress" | "ready" | "registered";
   region: Pick<Region, "opensOn" | "deadline"> | null;
-  certificates: ConfirmedCertificate[];
+  /** Every certificate on the property; unconfirmed ones are ignored here. */
+  certificates: ComplianceCertificate[];
   today: IsoDate;
 };
 
@@ -73,10 +77,13 @@ export function assessCompliance(input: ComplianceInput): ComplianceResult {
   const required = requiredCertificates(input.property);
   const perCert = 60 / required.length;
   const states: ComplianceResult["certificates"] = {};
+  // A person must confirm a certificate before it counts. Filtering here, not
+  // in callers, means no caller can score a property on an AI guess.
+  const confirmed = input.certificates.filter((c) => c.status === "confirmed");
 
   for (const type of required) {
     // Use the latest-expiring confirmed certificate of each type.
-    const best = input.certificates
+    const best = confirmed
       .filter((c) => c.type === type)
       .sort((a, b) => (b.expires_on ?? "").localeCompare(a.expires_on ?? ""))[0];
     const state = certificateState(best?.expires_on, input.today);
