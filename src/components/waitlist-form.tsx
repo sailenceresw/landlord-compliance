@@ -23,7 +23,8 @@ export function WaitlistForm() {
   const outcomeRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (state?.error || state?.message) outcomeRef.current?.focus();
-    if (state?.message) track("waitlist_joined");
+    // Only genuinely new sign-ups count; bots and repeats see the same message.
+    if (state?.joined) track("waitlist_joined");
   }, [state]);
 
   return (

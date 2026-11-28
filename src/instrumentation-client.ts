@@ -38,7 +38,18 @@ if (posthogKey) {
         // recording or autocapture cannot be switched on from the PostHog
         // dashboard without a code change, so the privacy notice stays true.
         advanced_disable_flags: true,
-        before_send: (event) => (event ? { ...event, properties: scrubProperties(event.properties) } : event),
+        // URLs hide under many keys ($current_url, $session_entry_pathname,
+        // $initial_person_info.u, $set_once...), so clean every URL-shaped
+        // value in the parts of the event that are sent.
+        before_send: (event) =>
+          event
+            ? {
+                ...event,
+                properties: scrubProperties(event.properties),
+                $set: scrubProperties(event.$set),
+                $set_once: scrubProperties(event.$set_once),
+              }
+            : event,
       });
     })
     .catch(() => {

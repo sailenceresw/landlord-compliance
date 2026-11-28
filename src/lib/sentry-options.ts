@@ -49,7 +49,9 @@ export function sentryOptions(dsn: string): Options {
       graphQL: { document: false, variables: false },
       genAI: { inputs: false, outputs: false },
     },
-    tracesSampleRate: 0.1,
+    // Errors only. The plan asks for error alerts, and performance traces
+    // carry raw URLs and transaction names that beforeSend never sees.
+    tracesSampleRate: 0,
     beforeSend,
     beforeBreadcrumb,
   };

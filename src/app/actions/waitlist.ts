@@ -7,7 +7,13 @@ import { parseWaitlist, waitlistValues, type WaitlistValues } from "@/lib/domain
 import { env } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 
-export type WaitlistState = (NonNullable<ActionState> & { values?: WaitlistValues }) | undefined;
+export type WaitlistState =
+  | (NonNullable<ActionState> & {
+      values?: WaitlistValues;
+      /** True only for a genuinely new sign-up: never for bots or repeats. */
+      joined?: boolean;
+    })
+  | undefined;
 
 const THANKS: WaitlistState = { message: "Thanks, you're on the list. We'll be in touch about the pilot." };
 
@@ -60,7 +66,8 @@ export async function joinWaitlist(_: WaitlistState, formData: FormData): Promis
   if (data === "throttled") {
     return { error: "Too many sign-ups from your connection. Please try again later.", values: waitlistValues(formData) };
   }
-  // New and repeat sign-ups get the same reply, so the form cannot reveal
-  // who is already on the list.
-  return THANKS;
+  // New and repeat sign-ups see the same reply, so the form cannot reveal who
+  // is already on the list. Only the analytics flag differs, so the sign-up
+  // count is not inflated by repeats.
+  return data === "joined" ? { ...THANKS, joined: true } : THANKS;
 }

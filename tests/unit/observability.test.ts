@@ -34,7 +34,40 @@ describe("sanitizeUrl", () => {
   });
 });
 
+describe("storage object paths", () => {
+  it("hides uploaded file names, which can contain an address", () => {
+    expect(
+      sanitizeUrl(`https://x.supabase.co/storage/v1/object/sign/documents/${ID}/${ID}-Gas_cert_12_Acacia_Ave.pdf?token=t`),
+    ).toBe("https://x.supabase.co/storage/v1/object/sign/documents/:path");
+    expect(sanitizeUrl(`/storage/v1/object/documents/${ID}/r-receipt.jpg`)).toBe("/storage/v1/object/documents/:path");
+  });
+});
+
 describe("scrubProperties", () => {
+  it("cleans URLs under any key and at any depth", () => {
+    expect(
+      scrubProperties({
+        $session_entry_pathname: `/invite/${ID}`,
+        $session_entry_referrer: "https://search.example/?q=carol",
+        $initial_person_info: { r: "https://search.example/?q=carol", u: `https://app.example/invite/${ID}` },
+        $set_once: { $initial_pathname: `/properties/${ID}` },
+        list: [`/landlords/${ID}`],
+      }),
+    ).toEqual({
+      $session_entry_pathname: "/invite/:token",
+      $session_entry_referrer: "https://search.example/",
+      $initial_person_info: { r: "https://search.example/", u: "https://app.example/invite/:token" },
+      $set_once: { $initial_pathname: "/properties/:id" },
+      list: ["/landlords/:id"],
+    });
+  });
+
+  it("leaves dates and other non-plain objects intact", () => {
+    const when = new Date("2026-11-28T10:00:00Z");
+    const out = scrubProperties({ timestamp: when });
+    expect(out.timestamp).toBe(when);
+  });
+
   it("cleans URL-like analytics properties and leaves the rest", () => {
     expect(
       scrubProperties({

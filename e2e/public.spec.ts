@@ -93,18 +93,18 @@ test.describe("privacy and sign-in", () => {
   });
 
   test("loads no monitoring or analytics until their keys are set", async ({ page }) => {
-    test.skip(
-      Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN || process.env.NEXT_PUBLIC_POSTHOG_KEY),
-      "Sentry or PostHog is switched on",
-    );
+    // Decide from what the server rendered: keys can come from .env.local at
+    // build time, which this test runner does not read.
+    await page.goto("/privacy");
+    const listed = await page.getByRole("cell", { name: /^(Sentry|PostHog)$/ }).count();
+    test.skip(listed > 0, "Sentry or PostHog is switched on in this build");
+
     const thirdParty: string[] = [];
     page.on("request", (req) => {
-      if (/sentry|posthog|i\.posthog\.com/i.test(req.url())) thirdParty.push(req.url());
+      if (/sentry|posthog/i.test(req.url())) thirdParty.push(req.url());
     });
     await page.goto("/");
     await page.goto("/privacy");
-    await expect(page.getByRole("cell", { name: "Sentry", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("cell", { name: "PostHog", exact: true })).toHaveCount(0);
     expect(thirdParty).toEqual([]);
   });
 
