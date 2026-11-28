@@ -30,30 +30,62 @@ function documentBlock(bytes: ArrayBuffer, mimeType: string): Anthropic.ContentB
 
 const AI_GATEWAY_URL = "https://ai-gateway.vercel.sh";
 
-type Reader = { client: Anthropic; model: string };
+/**
+ * Sent with every gateway request. The privacy notice names Anthropic as the
+ * processor that reads documents, so the gateway must not fail over to other
+ * hosts of the same model (Bedrock, Vertex). The cost: if Anthropic is down,
+ * reading fails and people type the details in, rather than failing over.
+ */
+const GATEWAY_OPTIONS = { providerOptions: { gateway: { only: ["anthropic"] } } };
+
+type Reader = { client: Anthropic; model: string; extra: Record<string, unknown> };
 
 let direct: Anthropic | null = null;
+let gatewayWithKey: Anthropic | null = null;
+let warnedOff = false;
 
 /**
  * Picks how to reach Claude, or returns null when AI reading is not set up
  * (the person then types the details in):
  * 1. ANTHROPIC_API_KEY: call Anthropic directly.
- * 2. Otherwise Vercel AI Gateway, with AI_GATEWAY_API_KEY or, on Vercel, the
- *    deployment's own OIDC token. The token changes, so this client is built
- *    per call rather than cached.
+ * 2. AI_GATEWAY_API_KEY: Vercel AI Gateway with that key.
+ * 3. On Vercel: AI Gateway with the deployment's own OIDC token. It rotates,
+ *    so it is read and the client built on every call. Off Vercel this path
+ *    is skipped, so an expired local token never triggers a CLI refresh in
+ *    the middle of an upload.
  */
 async function reader(): Promise<Reader | null> {
   const key = env.anthropicKeyIfSet();
   if (key) {
     direct ??= new Anthropic({ apiKey: key });
-    return { client: direct, model: env.anthropicModel() };
+    return { client: direct, model: env.anthropicModel(), extra: {} };
   }
-  const token = env.aiGatewayKey() ?? (await getVercelOidcToken().catch(() => null));
-  if (!token) return null;
-  return {
-    client: new Anthropic({ apiKey: null, authToken: token, baseURL: AI_GATEWAY_URL }),
-    model: env.aiGatewayModel(),
-  };
+
+  const gatewayKey = env.aiGatewayKey();
+  if (gatewayKey) {
+    gatewayWithKey ??= new Anthropic({ apiKey: gatewayKey, baseURL: AI_GATEWAY_URL });
+    return { client: gatewayWithKey, model: env.aiGatewayModel(), extra: GATEWAY_OPTIONS };
+  }
+
+  if (process.env.VERCEL) {
+    try {
+      const token = await getVercelOidcToken();
+      return {
+        client: new Anthropic({ apiKey: null, authToken: token, baseURL: AI_GATEWAY_URL }),
+        model: env.aiGatewayModel(),
+        extra: GATEWAY_OPTIONS,
+      };
+    } catch (err) {
+      console.warn("AI reading is off: could not get the Vercel OIDC token for AI Gateway", err);
+      return null;
+    }
+  }
+
+  if (!warnedOff) {
+    warnedOff = true;
+    console.warn("AI reading is off: set ANTHROPIC_API_KEY or AI_GATEWAY_API_KEY to read uploads automatically");
+  }
+  return null;
 }
 
 const isoOrNull = (d: string | null) => (d && isIsoDate(d) ? d : null);
@@ -91,6 +123,7 @@ export async function extractCertificate(bytes: ArrayBuffer, mimeType: string): 
   const ai = await reader();
   if (!ai) return null;
   const message = await ai.client.messages.parse({
+    ...ai.extra,
     model: ai.model,
     max_tokens: 1024,
     messages: [
@@ -137,6 +170,7 @@ export async function extractReceipt(bytes: ArrayBuffer, mimeType: string): Prom
   const ai = await reader();
   if (!ai) return null;
   const message = await ai.client.messages.parse({
+    ...ai.extra,
     model: ai.model,
     max_tokens: 512,
     messages: [{ role: "user", content: [documentBlock(bytes, mimeType), { type: "text", text: RECEIPT_PROMPT }] }],

@@ -26,9 +26,9 @@ const PROCESSORS: { name: string; purpose: string; data: string; location: strin
   },
   {
     name: "Vercel",
-    purpose: "Hosting the website and running the daily reminder job",
-    data: "Requests to the site, including IP address, in short-lived server logs",
-    location: "London, United Kingdom",
+    purpose: "Hosting the website and the daily reminder job, and passing uploaded documents to Anthropic for reading",
+    data: "Requests to the site, including IP address, in short-lived server logs. Uploaded documents pass through Vercel's AI Gateway on their way to Anthropic, which is the only service allowed to read them.",
+    location: "Website: London, United Kingdom. AI Gateway: global, including outside the UK",
   },
   {
     name: "Anthropic",

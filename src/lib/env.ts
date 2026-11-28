@@ -17,11 +17,14 @@ export const env = {
   siteUrl: () => process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   /** On only once the Google provider is set up in Supabase Auth. */
   googleAuthEnabled: () => ["true", "1", "yes"].includes(process.env.GOOGLE_AUTH_ENABLED?.trim().toLowerCase() ?? ""),
-  anthropicModel: () => process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5-5",
+  anthropicModel: () => process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5",
   /** Optional: when unset, AI reading goes through Vercel AI Gateway instead. */
   anthropicKeyIfSet: () => process.env.ANTHROPIC_API_KEY || null,
-  /** AI Gateway model ID; must exist in https://ai-gateway.vercel.sh/v1/models. */
-  aiGatewayModel: () => process.env.AI_GATEWAY_MODEL ?? "anthropic/claude-sonnet-5.5",
+  /**
+   * AI Gateway model ID; must exist in https://ai-gateway.vercel.sh/v1/models.
+   * Separate from ANTHROPIC_MODEL because the ID formats differ.
+   */
+  aiGatewayModel: () => process.env.AI_GATEWAY_MODEL || "anthropic/claude-sonnet-5.5",
   /** Optional AI Gateway key for running outside Vercel; on Vercel, OIDC is used. */
   aiGatewayKey: () => process.env.AI_GATEWAY_API_KEY || null,
   resendKey: () => process.env.RESEND_API_KEY ?? null,
