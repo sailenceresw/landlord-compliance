@@ -32,9 +32,9 @@ function input(overrides: Partial<ComplianceInput> = {}): ComplianceInput {
     region: REGIONS[0],
     today: "2027-01-10",
     certificates: [
-      { type: "gas_safety", expires_on: "2027-09-01" },
-      { type: "eicr", expires_on: "2030-01-01" },
-      { type: "epc", expires_on: "2033-01-01", epc_rating: "C" },
+      { type: "gas_safety", status: "confirmed", expires_on: "2027-09-01" },
+      { type: "eicr", status: "confirmed", expires_on: "2030-01-01" },
+      { type: "epc", status: "confirmed", expires_on: "2033-01-01", epc_rating: "C" },
     ],
     ...overrides,
   };
@@ -84,7 +84,9 @@ describe("assessCompliance", () => {
 
   it("flags an expired gas certificate as at risk", () => {
     const r = assessCompliance(
-      input({ certificates: [{ type: "gas_safety", expires_on: "2027-01-01" }, ...input().certificates.slice(1)] }),
+      input({
+        certificates: [{ type: "gas_safety", status: "confirmed", expires_on: "2027-01-01" }, ...input().certificates.slice(1)],
+      }),
     );
     expect(r.level).toBe("at_risk");
     expect(r.certificates.gas_safety).toBe("expired");
@@ -101,13 +103,37 @@ describe("assessCompliance", () => {
     const r = assessCompliance(
       input({
         certificates: [
-          { type: "gas_safety", expires_on: "2026-06-01" },
-          { type: "gas_safety", expires_on: "2027-09-01" },
+          { type: "gas_safety", status: "confirmed", expires_on: "2026-06-01" },
+          { type: "gas_safety", status: "confirmed", expires_on: "2027-09-01" },
           ...input().certificates.slice(1),
         ],
       }),
     );
     expect(r.certificates.gas_safety).toBe("valid");
+  });
+
+  it("ignores certificates a person has not confirmed", () => {
+    // An expired confirmed gas certificate, plus AI suggestions claiming a
+    // valid one. Only the confirmed one may count.
+    const r = assessCompliance(
+      input({
+        certificates: [
+          { type: "gas_safety", status: "confirmed", expires_on: "2027-01-01" },
+          { type: "gas_safety", status: "pending_review", expires_on: "2027-12-01" },
+          { type: "gas_safety", status: "rejected", expires_on: "2028-01-01" },
+          ...input().certificates.slice(1),
+        ],
+      }),
+    );
+    expect(r.certificates.gas_safety).toBe("expired");
+    expect(r.level).toBe("at_risk");
+  });
+
+  it("treats a property with only unconfirmed certificates as missing them", () => {
+    const pending = input().certificates.map((c) => ({ ...c, status: "pending_review" as const }));
+    const r = assessCompliance(input({ certificates: pending }));
+    expect(r.certificates).toEqual({ gas_safety: "missing", eicr: "missing", epc: "missing" });
+    expect(r.score).toBe(40);
   });
 
   it("warns about an open registration window and partial credit when ready", () => {

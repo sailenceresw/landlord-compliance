@@ -174,8 +174,7 @@ export function scoreProperty(
     property,
     registrationStatus: property.registration_status,
     region: region ? { opensOn: region.opens_on, deadline: region.deadline } : null,
-    // Only certificates a person has confirmed count. AI suggestions do not.
-    certificates: certificates.filter((c) => c.status === "confirmed"),
+    certificates,
     today,
   });
 }
