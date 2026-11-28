@@ -55,6 +55,18 @@ const PROCESSORS: { name: string; purpose: string; data: string; location: strin
     location: "United States",
   },
   {
+    name: "Sentry",
+    purpose: "Telling us when something breaks, so we can fix it",
+    data: "Error reports: what went wrong and the page address with ids and query strings removed. No names, emails, form contents or cookies.",
+    location: "European Union",
+  },
+  {
+    name: "PostHog",
+    purpose: "Counting which pages are used, to improve sign-up",
+    data: "Pages visited (ids and query strings removed), browser type, and a sign-up event. No cookies, no names or emails, no recordings.",
+    location: "European Union",
+  },
+  {
     name: "postcodes.io",
     purpose: "Finding which region a property is in",
     data: "The postcode you enter, and nothing else",
@@ -67,7 +79,13 @@ export default function PrivacyPage() {
   const contact = DATA_CONTROLLER.email;
   // Describe Google only while Google sign-in is actually offered.
   const google = env.googleAuthEnabled();
-  const processors = google ? PROCESSORS : PROCESSORS.filter((p) => p.name !== "Google");
+  // List a service only while it is actually switched on.
+  const enabled: Record<string, boolean> = {
+    Google: google,
+    Sentry: Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN),
+    PostHog: Boolean(process.env.NEXT_PUBLIC_POSTHOG_KEY),
+  };
+  const processors = PROCESSORS.filter((p) => enabled[p.name] ?? true);
 
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">

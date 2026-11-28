@@ -6,6 +6,7 @@ import { joinWaitlist, type WaitlistState } from "@/app/actions/waitlist";
 import { SubmitButton } from "@/components/action-form";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui";
 import { HONEYPOT_FIELD, WAITLIST_ROLES } from "@/lib/domain/waitlist";
+import { track } from "@/lib/track";
 
 export function WaitlistForm() {
   const [state, formAction] = useActionState<WaitlistState, FormData>(joinWaitlist, undefined);
@@ -22,6 +23,8 @@ export function WaitlistForm() {
   const outcomeRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (state?.error || state?.message) outcomeRef.current?.focus();
+    // Only genuinely new sign-ups count; bots and repeats see the same message.
+    if (state?.joined) track("waitlist_joined");
   }, [state]);
 
   return (

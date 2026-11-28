@@ -92,6 +92,22 @@ test.describe("privacy and sign-in", () => {
     await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
   });
 
+  test("loads no monitoring or analytics until their keys are set", async ({ page }) => {
+    // Decide from what the server rendered: keys can come from .env.local at
+    // build time, which this test runner does not read.
+    await page.goto("/privacy");
+    const listed = await page.getByRole("cell", { name: /^(Sentry|PostHog)$/ }).count();
+    test.skip(listed > 0, "Sentry or PostHog is switched on in this build");
+
+    const thirdParty: string[] = [];
+    page.on("request", (req) => {
+      if (/sentry|posthog/i.test(req.url())) thirdParty.push(req.url());
+    });
+    await page.goto("/");
+    await page.goto("/privacy");
+    expect(thirdParty).toEqual([]);
+  });
+
   for (const path of ["/dashboard", "/properties/new", "/audit"]) {
     test(`sends signed-out visitors from ${path} to sign in`, async ({ page }) => {
       await page.goto(path);

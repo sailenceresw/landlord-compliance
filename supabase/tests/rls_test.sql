@@ -241,10 +241,11 @@ end $$;
 -- The website's server joins people up through join_waitlist.
 reset role;
 set role service_role;
-select pg_temp.assert(public.join_waitlist('Pat@Lettings.test', 'Pat Agent', 'agent', null, 120, false, null, 'ip-a') = 'ok',
+select pg_temp.assert(public.join_waitlist('Pat@Lettings.test', 'Pat Agent', 'agent', null, 120, false, null, 'ip-a') = 'joined',
                       'the server can add a waitlist sign-up');
 -- Coming back to ask for a pilot updates the same row; blank answers keep old ones.
-select public.join_waitlist('pat@LETTINGS.test', 'Pat Agent', 'agent', 'Pat Lettings', null, true, null, 'ip-a');
+select pg_temp.assert(public.join_waitlist('pat@LETTINGS.test', 'Pat Agent', 'agent', 'Pat Lettings', null, true, null, 'ip-a') = 'updated',
+                      'a repeat sign-up is reported as updated, not joined');
 select public.join_waitlist('pat@lettings.test', 'Pat Agent', 'agent', null, null, false, null, 'ip-a');
 select pg_temp.assert((select count(*) = 1 and bool_and(wants_pilot) and min(portfolio_size) = 120
                               and min(organisation) = 'Pat Lettings' and min(email) = 'pat@lettings.test'
@@ -255,7 +256,7 @@ select public.join_waitlist('n' || i || '@spam.test', 'N', 'landlord', null, nul
   from generate_series(1, 5) i;
 select pg_temp.assert(public.join_waitlist('n6@spam.test', 'N', 'landlord', null, null, false, null, 'ip-b') = 'throttled',
                       'a sixth new sign-up from one address in an hour is throttled');
-select pg_temp.assert(public.join_waitlist('n1@spam.test', 'N', 'landlord', null, null, true, null, 'ip-b') = 'ok',
+select pg_temp.assert(public.join_waitlist('n1@spam.test', 'N', 'landlord', null, null, true, null, 'ip-b') = 'updated',
                       'a throttled address can still update an existing sign-up');
 do $$ begin
   perform public.join_waitlist('x@y.test', 'X', 'tenant', null, null, false, null, null);
