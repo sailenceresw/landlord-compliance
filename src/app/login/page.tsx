@@ -21,6 +21,13 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
           <LoginForms searchParams={searchParams} />
         </Suspense>
       </Card>
+      <p className="mt-4 text-center text-xs text-zinc-500">
+        See how we use your data in our{" "}
+        <Link href="/privacy" className="underline hover:text-zinc-900">
+          privacy notice
+        </Link>
+        .
+      </p>
     </main>
   );
 }

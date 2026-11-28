@@ -50,6 +50,14 @@ exception when insufficient_privilege then
 end $$;
 select pg_temp.assert((select count(*) from public.audit_log where action = 'insert:properties') = 1,
                       'property insert is audited');
+-- The audit log outlives deleted records, so it must not keep personal details.
+select pg_temp.assert((select count(*) from public.audit_log
+                       where detail::text like '%Carol Landlord%' or detail::text like '%carol@landlord.test%'
+                          or detail::text like '%1 High Street%') = 0,
+                      'audit log keeps no landlord names, emails or street addresses');
+select pg_temp.assert((select detail->>'full_name' = '[redacted]' and detail->>'registration_status' = 'not_started'
+                       from public.audit_log where action = 'insert:landlords'),
+                      'audit log marks personal fields and keeps compliance fields');
 
 -- Bob runs Agency B and must see none of Agency A's data.
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@agency-b.test');
@@ -125,6 +133,9 @@ select pg_temp.assert((select count(*) from public.audit_log where action = 'doc
                       'alice sees the document view in her audit log');
 select pg_temp.assert((select count(*) from public.audit_log where action = 'update:landlords') >= 1,
                       'landlord updates are audited');
+select pg_temp.assert((select bool_and(detail->>'phone' = '[redacted]') from public.audit_log
+                       where action = 'update:landlords' and detail ? 'phone'),
+                      'a phone change is logged without the number');
 
 select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@agency-b.test');
 select set_config('test.cert', :'cert_1', false);
