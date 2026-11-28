@@ -11,11 +11,14 @@ export function WaitlistForm() {
   const [state, formAction] = useActionState<WaitlistState, FormData>(joinWaitlist, undefined);
   // React resets a form after its action runs. On an error the action sends
   // back what was typed, and these become the defaults the reset restores, so
-  // nobody has to retype a seven-field form.
+  // nobody has to retype a seven-field form. A <select> only takes its default
+  // when it mounts, so the form is re-mounted (via key) whenever the refill
+  // values change; otherwise the role would reset to blank.
   const v = state?.values ?? {};
+  const formKey = JSON.stringify(v);
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form key={formKey} action={formAction} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Your name" name="name">
           <Input name="name" autoComplete="name" required maxLength={120} defaultValue={v.name} />
