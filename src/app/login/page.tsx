@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ActionForm } from "@/components/action-form";
 import { Button, Card, Field, Input } from "@/components/ui";
 import { APP_NAME } from "@/lib/brand";
+import { env } from "@/lib/env";
 import { sendMagicLink, signInWithGoogle } from "./actions";
 
 export const metadata: Metadata = { title: "Sign in" };
@@ -48,17 +49,21 @@ async function LoginForms({ searchParams }: { searchParams: PageProps<"/login">[
           <Input name="email" type="email" autoComplete="email" required />
         </Field>
       </ActionForm>
-      <div className="flex items-center gap-3 text-xs text-zinc-500">
-        <span className="h-px flex-1 bg-zinc-200" />
-        or
-        <span className="h-px flex-1 bg-zinc-200" />
-      </div>
-      <form action={signInWithGoogle}>
-        <input type="hidden" name="next" value={next} />
-        <Button type="submit" variant="secondary" className="w-full">
-          Continue with Google
-        </Button>
-      </form>
+      {env.googleAuthEnabled() ? (
+        <>
+          <div className="flex items-center gap-3 text-xs text-zinc-500">
+            <span className="h-px flex-1 bg-zinc-200" />
+            or
+            <span className="h-px flex-1 bg-zinc-200" />
+          </div>
+          <form action={signInWithGoogle}>
+            <input type="hidden" name="next" value={next} />
+            <Button type="submit" variant="secondary" className="w-full">
+              Continue with Google
+            </Button>
+          </form>
+        </>
+      ) : null}
     </div>
   );
 }
