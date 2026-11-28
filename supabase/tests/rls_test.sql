@@ -142,5 +142,39 @@ select set_config('request.jwt.claims', '', false);
 select pg_temp.assert((select count(*) from public.regions) = 9, 'anon can read the nine regions');
 select pg_temp.assert((select count(*) from public.landlords) = 0, 'anon sees no landlords');
 
+-- Every function in public is exposed at /rest/v1/rpc/<name>. Signed-out
+-- visitors must not be able to call any of them.
+select set_config('test.prop', :'prop_1', false);
+do $$ begin
+  perform public.property_org(current_setting('test.prop')::uuid);
+  raise exception 'FAIL: anon called property_org';
+exception when insufficient_privilege then
+  raise notice 'ok: anon cannot call property_org';
+end $$;
+do $$ begin
+  perform public.create_organisation('Anon Org', 'agent');
+  raise exception 'FAIL: anon called create_organisation';
+exception when insufficient_privilege then
+  raise notice 'ok: anon cannot call create_organisation';
+end $$;
+do $$ begin
+  perform public.is_org_member(gen_random_uuid());
+  raise exception 'FAIL: anon called is_org_member';
+exception when insufficient_privilege then
+  raise notice 'ok: anon cannot call access helpers';
+end $$;
+
+-- Signed-in users can call the app RPCs but not the internal lookups, which
+-- would reveal which organisation owns any property id they know.
+reset role;
+set role authenticated;
+select pg_temp.act_as('00000000-0000-0000-0000-00000000000b', 'bob@agency-b.test');
+do $$ begin
+  perform public.property_org(current_setting('test.prop')::uuid);
+  raise exception 'FAIL: signed-in user called property_org';
+exception when insufficient_privilege then
+  raise notice 'ok: property_org is internal only';
+end $$;
+
 reset role;
 \echo 'All RLS tests passed'
