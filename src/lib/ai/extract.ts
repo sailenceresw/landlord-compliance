@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
 import { isIsoDate } from "@/lib/domain/dates";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/domain/tax";
@@ -27,10 +28,32 @@ function documentBlock(bytes: ArrayBuffer, mimeType: string): Anthropic.ContentB
   return { type: "image", source: { type: "base64", media_type: mimeType as ImageType, data } };
 }
 
-let client: Anthropic | null = null;
-function anthropic() {
-  client ??= new Anthropic({ apiKey: env.anthropicKey() });
-  return client;
+const AI_GATEWAY_URL = "https://ai-gateway.vercel.sh";
+
+type Reader = { client: Anthropic; model: string };
+
+let direct: Anthropic | null = null;
+
+/**
+ * Picks how to reach Claude, or returns null when AI reading is not set up
+ * (the person then types the details in):
+ * 1. ANTHROPIC_API_KEY: call Anthropic directly.
+ * 2. Otherwise Vercel AI Gateway, with AI_GATEWAY_API_KEY or, on Vercel, the
+ *    deployment's own OIDC token. The token changes, so this client is built
+ *    per call rather than cached.
+ */
+async function reader(): Promise<Reader | null> {
+  const key = env.anthropicKeyIfSet();
+  if (key) {
+    direct ??= new Anthropic({ apiKey: key });
+    return { client: direct, model: env.anthropicModel() };
+  }
+  const token = env.aiGatewayKey() ?? (await getVercelOidcToken().catch(() => null));
+  if (!token) return null;
+  return {
+    client: new Anthropic({ apiKey: null, authToken: token, baseURL: AI_GATEWAY_URL }),
+    model: env.aiGatewayModel(),
+  };
 }
 
 const isoOrNull = (d: string | null) => (d && isIsoDate(d) ? d : null);
@@ -63,9 +86,12 @@ Extract the fields exactly as printed. Dates must be YYYY-MM-DD; UK documents wr
 If a field is not on the document, return null. Never guess an expiry date that is not printed.
 Set confidence to low if the image is blurred, cropped or the document type is unclear.`;
 
-export async function extractCertificate(bytes: ArrayBuffer, mimeType: string): Promise<CertificateExtraction> {
-  const message = await anthropic().messages.parse({
-    model: env.anthropicModel(),
+/** Returns null when AI reading is not set up. */
+export async function extractCertificate(bytes: ArrayBuffer, mimeType: string): Promise<CertificateExtraction | null> {
+  const ai = await reader();
+  if (!ai) return null;
+  const message = await ai.client.messages.parse({
+    model: ai.model,
     max_tokens: 1024,
     messages: [
       {
@@ -106,9 +132,12 @@ Mortgage interest on a residential let is residentialFinancialCost, not financia
 Use the total including VAT. Dates must be YYYY-MM-DD; UK documents write dates day first.
 If a field is not visible, return null.`;
 
-export async function extractReceipt(bytes: ArrayBuffer, mimeType: string): Promise<ReceiptExtraction> {
-  const message = await anthropic().messages.parse({
-    model: env.anthropicModel(),
+/** Returns null when AI reading is not set up. */
+export async function extractReceipt(bytes: ArrayBuffer, mimeType: string): Promise<ReceiptExtraction | null> {
+  const ai = await reader();
+  if (!ai) return null;
+  const message = await ai.client.messages.parse({
+    model: ai.model,
     max_tokens: 512,
     messages: [{ role: "user", content: [documentBlock(bytes, mimeType), { type: "text", text: RECEIPT_PROMPT }] }],
     output_config: { format: zodOutputFormat(ReceiptExtraction) },

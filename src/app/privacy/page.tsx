@@ -33,7 +33,7 @@ const PROCESSORS: { name: string; purpose: string; data: string; location: strin
   {
     name: "Anthropic",
     purpose: "Reading the dates, type and amounts on a certificate or receipt you upload",
-    data: "The whole uploaded file, including anything printed on it, only when you upload it. The result is shown to you to confirm before anything is saved.",
+    data: "The whole uploaded file, including anything printed on it, only when you upload it, sent directly or through Vercel's AI Gateway. The result is shown to you to confirm before anything is saved.",
     location: "United States",
   },
   {
