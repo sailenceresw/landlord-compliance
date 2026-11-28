@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
 import { isIsoDate } from "@/lib/domain/dates";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/domain/tax";
@@ -27,10 +28,64 @@ function documentBlock(bytes: ArrayBuffer, mimeType: string): Anthropic.ContentB
   return { type: "image", source: { type: "base64", media_type: mimeType as ImageType, data } };
 }
 
-let client: Anthropic | null = null;
-function anthropic() {
-  client ??= new Anthropic({ apiKey: env.anthropicKey() });
-  return client;
+const AI_GATEWAY_URL = "https://ai-gateway.vercel.sh";
+
+/**
+ * Sent with every gateway request. The privacy notice names Anthropic as the
+ * processor that reads documents, so the gateway must not fail over to other
+ * hosts of the same model (Bedrock, Vertex). The cost: if Anthropic is down,
+ * reading fails and people type the details in, rather than failing over.
+ */
+const GATEWAY_OPTIONS = { providerOptions: { gateway: { only: ["anthropic"] } } };
+
+type Reader = { client: Anthropic; model: string; extra: Record<string, unknown> };
+
+let direct: Anthropic | null = null;
+let gatewayWithKey: Anthropic | null = null;
+let warnedOff = false;
+
+/**
+ * Picks how to reach Claude, or returns null when AI reading is not set up
+ * (the person then types the details in):
+ * 1. ANTHROPIC_API_KEY: call Anthropic directly.
+ * 2. AI_GATEWAY_API_KEY: Vercel AI Gateway with that key.
+ * 3. On Vercel: AI Gateway with the deployment's own OIDC token. It rotates,
+ *    so it is read and the client built on every call. Off Vercel this path
+ *    is skipped, so an expired local token never triggers a CLI refresh in
+ *    the middle of an upload.
+ */
+async function reader(): Promise<Reader | null> {
+  const key = env.anthropicKeyIfSet();
+  if (key) {
+    direct ??= new Anthropic({ apiKey: key });
+    return { client: direct, model: env.anthropicModel(), extra: {} };
+  }
+
+  const gatewayKey = env.aiGatewayKey();
+  if (gatewayKey) {
+    gatewayWithKey ??= new Anthropic({ apiKey: gatewayKey, baseURL: AI_GATEWAY_URL });
+    return { client: gatewayWithKey, model: env.aiGatewayModel(), extra: GATEWAY_OPTIONS };
+  }
+
+  if (process.env.VERCEL) {
+    try {
+      const token = await getVercelOidcToken();
+      return {
+        client: new Anthropic({ apiKey: null, authToken: token, baseURL: AI_GATEWAY_URL }),
+        model: env.aiGatewayModel(),
+        extra: GATEWAY_OPTIONS,
+      };
+    } catch (err) {
+      console.warn("AI reading is off: could not get the Vercel OIDC token for AI Gateway", err);
+      return null;
+    }
+  }
+
+  if (!warnedOff) {
+    warnedOff = true;
+    console.warn("AI reading is off: set ANTHROPIC_API_KEY or AI_GATEWAY_API_KEY to read uploads automatically");
+  }
+  return null;
 }
 
 const isoOrNull = (d: string | null) => (d && isIsoDate(d) ? d : null);
@@ -63,9 +118,13 @@ Extract the fields exactly as printed. Dates must be YYYY-MM-DD; UK documents wr
 If a field is not on the document, return null. Never guess an expiry date that is not printed.
 Set confidence to low if the image is blurred, cropped or the document type is unclear.`;
 
-export async function extractCertificate(bytes: ArrayBuffer, mimeType: string): Promise<CertificateExtraction> {
-  const message = await anthropic().messages.parse({
-    model: env.anthropicModel(),
+/** Returns null when AI reading is not set up. */
+export async function extractCertificate(bytes: ArrayBuffer, mimeType: string): Promise<CertificateExtraction | null> {
+  const ai = await reader();
+  if (!ai) return null;
+  const message = await ai.client.messages.parse({
+    ...ai.extra,
+    model: ai.model,
     max_tokens: 1024,
     messages: [
       {
@@ -106,9 +165,13 @@ Mortgage interest on a residential let is residentialFinancialCost, not financia
 Use the total including VAT. Dates must be YYYY-MM-DD; UK documents write dates day first.
 If a field is not visible, return null.`;
 
-export async function extractReceipt(bytes: ArrayBuffer, mimeType: string): Promise<ReceiptExtraction> {
-  const message = await anthropic().messages.parse({
-    model: env.anthropicModel(),
+/** Returns null when AI reading is not set up. */
+export async function extractReceipt(bytes: ArrayBuffer, mimeType: string): Promise<ReceiptExtraction | null> {
+  const ai = await reader();
+  if (!ai) return null;
+  const message = await ai.client.messages.parse({
+    ...ai.extra,
+    model: ai.model,
     max_tokens: 512,
     messages: [{ role: "user", content: [documentBlock(bytes, mimeType), { type: "text", text: RECEIPT_PROMPT }] }],
     output_config: { format: zodOutputFormat(ReceiptExtraction) },
