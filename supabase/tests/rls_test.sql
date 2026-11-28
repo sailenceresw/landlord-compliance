@@ -40,6 +40,27 @@ insert into storage.objects (bucket_id, name) values ('documents', :'prop_1' || 
 
 select pg_temp.assert((select count(*) from public.landlords) = 1, 'alice sees her landlord');
 
+-- Checks (alarms, right to rent, tenant information) are dated records with no
+-- file; documents must have one.
+insert into public.certificates (property_id, type, status, issued_on, confirmed_by, confirmed_at)
+  values (:'prop_1', 'smoke_co_alarms', 'confirmed', '2027-01-01', '00000000-0000-0000-0000-00000000000a', now());
+select pg_temp.assert(true, 'a check can be recorded without a file');
+select set_config('test.prop_1', :'prop_1', false);
+do $$ begin
+  insert into public.certificates (property_id, type, file_path)
+    values (current_setting('test.prop_1')::uuid, 'gas_safety', null);
+  raise exception 'FAIL: a document was saved without its file';
+exception when check_violation then
+  raise notice 'ok: documents need a file';
+end $$;
+do $$ begin
+  insert into public.certificates (property_id, type, file_path)
+    values (current_setting('test.prop_1')::uuid, 'right_to_rent', current_setting('test.prop_1') || '/passport.jpg');
+  raise exception 'FAIL: a right to rent check stored a file';
+exception when check_violation then
+  raise notice 'ok: right to rent checks never store files';
+end $$;
+
 -- Owners can rename their organisation but cannot grant themselves a paid plan.
 update public.organisations set name = 'Agency A Lettings' where id = :'org_a';
 do $$ begin

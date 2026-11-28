@@ -95,7 +95,16 @@ const isoOrNull = (d: string | null) => (d && isIsoDate(d) ? d : null);
 // ---------------------------------------------------------------------------
 
 export const CertificateExtraction = z.object({
-  type: z.enum(["gas_safety", "eicr", "epc", "other"]),
+  type: z.enum([
+    "gas_safety",
+    "eicr",
+    "epc",
+    "hmo_licence",
+    "fire_risk_assessment",
+    "legionella_risk_assessment",
+    "deposit_protection",
+    "other",
+  ]),
   property_address: z.string().nullable(),
   postcode: z.string().nullable(),
   issued_on: z.string().nullable().describe("Date of inspection or issue, YYYY-MM-DD"),
@@ -113,7 +122,13 @@ Identify which document it is:
 - gas_safety: Landlord Gas Safety Record / CP12
 - eicr: Electrical Installation Condition Report
 - epc: Energy Performance Certificate
+- hmo_licence: a council licence for a house in multiple occupation (HMO)
+- fire_risk_assessment: a fire risk assessment report
+- legionella_risk_assessment: a legionella or water hygiene risk assessment
+- deposit_protection: a tenancy deposit protection certificate or prescribed information (DPS, TDS or mydeposits)
 - other: anything else
+For a deposit protection certificate, issued_on is the date the deposit was protected and expires_on is null.
+For an HMO licence, expires_on is the licence end date. For risk assessments, expires_on is the review date if printed.
 Extract the fields exactly as printed. Dates must be YYYY-MM-DD; UK documents write dates day first.
 If a field is not on the document, return null. Never guess an expiry date that is not printed.
 Set confidence to low if the image is blurred, cropped or the document type is unclear.`;

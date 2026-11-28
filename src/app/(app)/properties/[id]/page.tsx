@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { CertBadge, LevelBadge, RegistrationBadge } from "@/components/compliance-badges";
 import { PropertyFields } from "@/components/property-fields";
-import { Badge, ButtonLink, Card, Field, Input, PageHeader } from "@/components/ui";
+import { Badge, ButtonLink, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import {
   getRegions,
   requireWorkspace,
@@ -14,13 +14,20 @@ import {
   type PropertyRow,
   type TransactionRow,
 } from "@/lib/data";
-import { CERTIFICATE_LABELS, certificateState, requiredCertificates } from "@/lib/domain/certificates";
+import {
+  CERTIFICATE_LABELS,
+  certificateState,
+  CHECK_TYPES,
+  COMPLIANCE_ITEMS,
+  isCheckType,
+  requiredCertificates,
+} from "@/lib/domain/certificates";
 import { formatUkDate, todayInLondon } from "@/lib/domain/dates";
 import { registrationWindow } from "@/lib/domain/regions";
 import { registrationChecklist } from "@/lib/domain/registration";
 import { categoryLabel, formatPence, taxQuarterFor } from "@/lib/domain/tax";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { deleteTransaction, uploadCertificate, uploadReceipt } from "../../actions/documents";
+import { deleteTransaction, recordCheck, uploadCertificate, uploadReceipt } from "../../actions/documents";
 import { markRegistered, updateProperty } from "../../actions/properties";
 
 export const metadata: Metadata = { title: "Property" };
@@ -167,70 +174,119 @@ export default async function PropertyPage({ params }: PageProps<"/properties/[i
 
       {/* 2. Certificate vault */}
       <section id="certificates" className="mb-10 scroll-mt-6">
-        <h2 className="mb-3 text-lg font-semibold">Certificates</h2>
+        <h2 className="mb-3 text-lg font-semibold">Certificates and checks</h2>
         <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
           <Card className="p-0">
             <table className="w-full text-left text-sm">
               <thead className="text-zinc-600">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Document</th>
-                  <th className="px-5 py-3 font-medium">Expires</th>
+                  <th className="px-5 py-3 font-medium">Requirement</th>
                   <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3" />
                 </tr>
               </thead>
               <tbody>
                 {requiredCertificates(property).map((type) => (
                   <tr key={`required-${type}`} className="border-t border-zinc-100 bg-zinc-50/60">
-                    <td className="px-5 py-2 font-medium">{CERTIFICATE_LABELS[type]}</td>
-                    <td className="px-5 py-2" />
+                    <td className="px-5 py-2">
+                      <span className="font-medium">{CERTIFICATE_LABELS[type]}</span>
+                      <span className="block text-xs text-zinc-500">{COMPLIANCE_ITEMS[type].help}</span>
+                    </td>
                     <td className="px-5 py-2">
                       <CertBadge state={compliance.certificates[type]} />
-                    </td>
-                    <td />
-                  </tr>
-                ))}
-                {certificates.map((c) => (
-                  <tr key={c.id} className="border-t border-zinc-100">
-                    <td className="px-5 py-2">
-                      {CERTIFICATE_LABELS[c.type]}
-                      <span className="block text-xs text-zinc-500">{c.file_name}</span>
-                    </td>
-                    <td className="px-5 py-2">{formatUkDate(c.expires_on)}</td>
-                    <td className="px-5 py-2">
-                      {c.status === "pending_review" ? (
-                        <Badge tone="amber">Needs checking</Badge>
-                      ) : (
-                        <CertBadge state={certificateState(c.expires_on, today)} />
-                      )}
-                    </td>
-                    <td className="px-5 py-2 text-right">
-                      {c.status === "pending_review" ? (
-                        <Link className="text-emerald-800 underline" href={`/properties/${property.id}/certificates/${c.id}`}>
-                          Check
-                        </Link>
-                      ) : (
-                        <a className="text-emerald-800 underline" href={`/api/files/certificates/${c.id}`} target="_blank" rel="noreferrer">
-                          View
-                        </a>
-                      )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {certificates.length > 0 ? (
+              <table className="w-full border-t border-zinc-200 text-left text-sm">
+                <thead className="text-zinc-600">
+                  <tr>
+                    <th className="px-5 py-3 font-medium">Records</th>
+                    <th className="px-5 py-3 font-medium">Date</th>
+                    <th className="px-5 py-3 font-medium">Status</th>
+                    <th className="px-5 py-3" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {certificates.map((c) => {
+                    const check = isCheckType(c.type);
+                    return (
+                      <tr key={c.id} className="border-t border-zinc-100">
+                        <td className="px-5 py-2">
+                          {CERTIFICATE_LABELS[c.type]}
+                          {c.file_name ? <span className="block text-xs text-zinc-500">{c.file_name}</span> : null}
+                        </td>
+                        <td className="px-5 py-2">
+                          {check || !c.expires_on
+                            ? `Done ${formatUkDate(c.issued_on)}`
+                            : `Expires ${formatUkDate(c.expires_on)}`}
+                        </td>
+                        <td className="px-5 py-2">
+                          {c.status === "pending_review" ? (
+                            <Badge tone="amber">Needs checking</Badge>
+                          ) : check || !c.expires_on ? (
+                            <Badge tone="green">Recorded</Badge>
+                          ) : (
+                            <CertBadge state={certificateState(c.expires_on, today)} />
+                          )}
+                        </td>
+                        <td className="px-5 py-2 text-right">
+                          {c.status === "pending_review" ? (
+                            <Link className="text-emerald-800 underline" href={`/properties/${property.id}/certificates/${c.id}`}>
+                              Check
+                            </Link>
+                          ) : c.file_path ? (
+                            <a className="text-emerald-800 underline" href={`/api/files/certificates/${c.id}`} target="_blank" rel="noreferrer">
+                              View
+                            </a>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : null}
           </Card>
-          <Card>
-            <h3 className="font-medium">Upload a certificate</h3>
-            <p className="mb-3 mt-1 text-sm text-zinc-600">
-              A photo or PDF of a gas safety record, EICR or EPC. We read the dates; you check them before they are saved.
-            </p>
-            <ActionForm action={uploadCertificate} submitLabel="Upload and read" pendingLabel="Reading the document…">
-              <input type="hidden" name="property_id" value={property.id} />
-              <Input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" required />
-            </ActionForm>
-          </Card>
+          <div className="space-y-6">
+            <Card>
+              <h3 className="font-medium">Upload a document</h3>
+              <p className="mb-3 mt-1 text-sm text-zinc-600">
+                A photo or PDF of a gas safety record, EICR, EPC, HMO licence, risk assessment or deposit protection
+                certificate. We read the dates; you check them before they are saved.
+              </p>
+              <ActionForm action={uploadCertificate} submitLabel="Upload and read" pendingLabel="Reading the document…">
+                <input type="hidden" name="property_id" value={property.id} />
+                <Input name="file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,application/pdf" required />
+              </ActionForm>
+            </Card>
+            <Card>
+              <h3 className="font-medium">Record a check</h3>
+              <p className="mb-3 mt-1 text-sm text-zinc-600">
+                For checks with no certificate. Only the date is kept: never upload a tenant&apos;s ID documents.
+              </p>
+              <ActionForm action={recordCheck} submitLabel="Save check">
+                <input type="hidden" name="property_id" value={property.id} />
+                <Field label="Check" name="type">
+                  <Select name="type" required>
+                    {CHECK_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {CERTIFICATE_LABELS[t]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Date done" name="done_on">
+                  <Input name="done_on" type="date" required max={today} defaultValue={today} />
+                </Field>
+              </ActionForm>
+            </Card>
+          </div>
         </div>
+        <p className="mt-3 text-xs text-zinc-500">
+          Requirements for England as understood in November 2026. Check GOV.UK for changes.
+        </p>
       </section>
 
       {/* 3. Receipts and income */}

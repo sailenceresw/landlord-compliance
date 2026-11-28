@@ -4,7 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { Badge, Button, Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { requireWorkspace, type CertificateRow } from "@/lib/data";
 import type { CertificateExtraction } from "@/lib/ai/extract";
-import { CERTIFICATE_LABELS, type CertificateType } from "@/lib/domain/certificates";
+import { CERTIFICATE_LABELS, DOCUMENT_TYPES } from "@/lib/domain/certificates";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { confirmCertificate, rejectCertificate } from "../../../../actions/documents";
 
@@ -63,7 +63,7 @@ export default async function ReviewCertificatePage({ params }: PageProps<"/prop
             <input type="hidden" name="property_id" value={id} />
             <Field label="Document type" name="type">
               <Select name="type" defaultValue={ai?.type ?? cert.type}>
-                {(Object.keys(CERTIFICATE_LABELS) as CertificateType[]).map((t) => (
+                {DOCUMENT_TYPES.map((t) => (
                   <option key={t} value={t}>
                     {CERTIFICATE_LABELS[t]}
                   </option>

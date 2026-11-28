@@ -35,6 +35,12 @@ function input(overrides: Partial<ComplianceInput> = {}): ComplianceInput {
       { type: "gas_safety", status: "confirmed", expires_on: "2027-09-01" },
       { type: "eicr", status: "confirmed", expires_on: "2030-01-01" },
       { type: "epc", status: "confirmed", expires_on: "2033-01-01", epc_rating: "C" },
+      { type: "legionella_risk_assessment", status: "confirmed", expires_on: "2028-01-01" },
+      // Per-tenancy items, done on or after the tenancy start (2026-01-01).
+      { type: "deposit_protection", status: "confirmed", issued_on: "2026-01-10", expires_on: null },
+      { type: "smoke_co_alarms", status: "confirmed", issued_on: "2026-01-01", expires_on: null },
+      { type: "right_to_rent", status: "confirmed", issued_on: "2025-12-20", expires_on: null },
+      { type: "tenant_information", status: "confirmed", issued_on: "2026-01-01", expires_on: null },
     ],
     ...overrides,
   };
@@ -47,6 +53,12 @@ describe("certificates", () => {
     expect(defaultExpiry("epc", "2026-03-31")).toBe("2036-03-31");
     expect(defaultExpiry("other", "2026-03-31")).toBeNull();
     expect(defaultExpiry("epc", null)).toBeNull();
+    expect(defaultExpiry("hmo_licence", "2026-03-31")).toBe("2031-03-31");
+    expect(defaultExpiry("fire_risk_assessment", "2026-03-31")).toBe("2027-03-31");
+    expect(defaultExpiry("legionella_risk_assessment", "2026-03-31")).toBe("2028-03-31");
+    // Per-tenancy items have no fixed expiry.
+    expect(defaultExpiry("deposit_protection", "2026-03-31")).toBeNull();
+    expect(defaultExpiry("right_to_rent", "2026-03-31")).toBeNull();
   });
 
   it("classifies expiry", () => {
@@ -90,7 +102,8 @@ describe("assessCompliance", () => {
     );
     expect(r.level).toBe("at_risk");
     expect(r.certificates.gas_safety).toBe("expired");
-    expect(r.score).toBe(80);
+    // 40 for registration + 7 of 8 items at 7.5 points each.
+    expect(r.score).toBe(93);
   });
 
   it("does not require gas safety without a gas supply", () => {
@@ -132,8 +145,56 @@ describe("assessCompliance", () => {
   it("treats a property with only unconfirmed certificates as missing them", () => {
     const pending = input().certificates.map((c) => ({ ...c, status: "pending_review" as const }));
     const r = assessCompliance(input({ certificates: pending }));
-    expect(r.certificates).toEqual({ gas_safety: "missing", eicr: "missing", epc: "missing" });
+    expect(Object.values(r.certificates).every((s) => s === "missing")).toBe(true);
+    expect(Object.keys(r.certificates)).toHaveLength(8);
     expect(r.score).toBe(40);
+  });
+
+  it("requires an HMO licence and fire risk assessment only for HMOs", () => {
+    const r = assessCompliance(input({ property: { ...property, is_hmo: true } }));
+    expect(r.certificates.hmo_licence).toBe("missing");
+    expect(r.certificates.fire_risk_assessment).toBe("missing");
+    expect(r.issues.map((i) => i.message)).toContain("HMO licence is missing");
+    expect(assessCompliance(input()).certificates.hmo_licence).toBeUndefined();
+  });
+
+  it("needs deposit protection only when a deposit is taken", () => {
+    const certs = input().certificates.filter((c) => c.type !== "deposit_protection");
+    expect(assessCompliance(input({ certificates: certs })).certificates.deposit_protection).toBe("missing");
+    const noDeposit = assessCompliance(input({ property: { ...property, has_deposit: false }, certificates: certs }));
+    expect(noDeposit.certificates.deposit_protection).toBeUndefined();
+    expect(noDeposit.score).toBe(100);
+  });
+
+  it("does not count a check made for an earlier tenancy", () => {
+    const certs = input().certificates.map((c) =>
+      c.type === "smoke_co_alarms" ? { ...c, issued_on: "2025-06-01" } : c,
+    );
+    const r = assessCompliance(input({ certificates: certs }));
+    expect(r.certificates.smoke_co_alarms).toBe("missing");
+    expect(r.issues.map((i) => i.message)).toContain(
+      "Smoke and carbon monoxide alarms checked: not recorded for the current tenancy",
+    );
+  });
+
+  it("counts a right to rent check made shortly before the tenancy started", () => {
+    // The fixture's check is 12 days before the 2026-01-01 start.
+    expect(assessCompliance(input()).certificates.right_to_rent).toBe("valid");
+  });
+
+  it("counts per-tenancy checks of any date when the tenancy start is unknown", () => {
+    const r = assessCompliance(input({ property: { ...property, tenancy_start: null }, landlord }));
+    expect(r.certificates.smoke_co_alarms).toBe("valid");
+  });
+
+  it("flags a deposit protected more than 30 days after the tenancy started", () => {
+    const certs = input().certificates.map((c) =>
+      c.type === "deposit_protection" ? { ...c, issued_on: "2026-02-15" } : c,
+    );
+    const r = assessCompliance(input({ certificates: certs }));
+    expect(r.certificates.deposit_protection).toBe("valid");
+    expect(r.level).toBe("at_risk");
+    expect(r.issues.map((i) => i.message)).toContain("Deposit was protected more than 30 days after the tenancy started");
   });
 
   it("warns about an open registration window and partial credit when ready", () => {

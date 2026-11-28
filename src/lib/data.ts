@@ -41,6 +41,7 @@ export type PropertyRow = {
   bedrooms: number | null;
   has_gas: boolean;
   is_hmo: boolean;
+  has_deposit: boolean;
   tenancy_type: string | null;
   tenancy_start: string | null;
   registration_status: RegistrationStatus;
@@ -57,7 +58,7 @@ export type CertificateRow = {
   expires_on: string | null;
   certificate_number: string | null;
   epc_rating: string | null;
-  file_path: string;
+  file_path: string | null;
   file_name: string | null;
   ai_json: unknown;
   confirmed_at: string | null;
@@ -139,7 +140,7 @@ export async function listPropertySummaries(filter?: { landlordId?: string }): P
   const supabase = await createSupabaseServerClient();
   let query = supabase
     .from("properties")
-    .select("*, landlord:landlords(*), certificates(type, expires_on, epc_rating, status)")
+    .select("*, landlord:landlords(*), certificates(type, issued_on, expires_on, epc_rating, status)")
     .order("created_at", { ascending: false });
   if (filter?.landlordId) query = query.eq("landlord_id", filter.landlordId);
 
@@ -149,7 +150,7 @@ export async function listPropertySummaries(filter?: { landlordId?: string }): P
 
   type Joined = PropertyRow & {
     landlord: LandlordRow;
-    certificates: Pick<CertificateRow, "type" | "expires_on" | "epc_rating" | "status">[];
+    certificates: Pick<CertificateRow, "type" | "issued_on" | "expires_on" | "epc_rating" | "status">[];
   };
 
   return (data as Joined[]).map(({ certificates, ...row }) => {
@@ -166,7 +167,7 @@ export function scoreProperty(
   property: PropertyRow,
   landlord: LandlordRow,
   region: RegionRow | null,
-  certificates: Pick<CertificateRow, "type" | "expires_on" | "epc_rating" | "status">[],
+  certificates: Pick<CertificateRow, "type" | "issued_on" | "expires_on" | "epc_rating" | "status">[],
   today = todayInLondon(),
 ): ComplianceResult {
   return assessCompliance({
