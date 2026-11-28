@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { canExtract, extractCertificate, extractReceipt } from "@/lib/ai/extract";
 import {
+  CERTIFICATE_LABELS,
   CHECK_TYPES,
   COMPLIANCE_ITEMS,
   defaultExpiry,
@@ -104,6 +105,9 @@ export async function confirmCertificate(_: ActionState, formData: FormData): Pr
 
   const issued = d.issued_on || null;
   const perTenancy = d.type !== "other" && COMPLIANCE_ITEMS[d.type].renewal === "tenancy";
+  if (perTenancy && d.expires_on) {
+    return { error: `${CERTIFICATE_LABELS[d.type]} lasts for the tenancy and has no expiry date. Leave "Expires on" blank.` };
+  }
   const expires = perTenancy ? null : d.expires_on || defaultExpiry(d.type, issued);
   if (perTenancy && !issued) return { error: "Enter the date it was done." };
   if (!perTenancy && d.type !== "other" && !expires) return { error: "Enter the issue date or the expiry date." };

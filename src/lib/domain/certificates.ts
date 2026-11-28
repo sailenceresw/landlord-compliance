@@ -127,7 +127,11 @@ export const DOCUMENT_TYPES = [
   "other",
 ] as CertificateType[];
 
-/** Item types recorded as a dated check with no file. */
+/**
+ * Item types recorded as a dated check with no file. The same list is in the
+ * certificates_file_matches_kind constraint (migration 20261128000800); change
+ * both together.
+ */
 export const CHECK_TYPES = (Object.keys(COMPLIANCE_ITEMS) as ComplianceItem[]).filter(
   (t) => COMPLIANCE_ITEMS[t].kind === "check",
 );
@@ -207,14 +211,29 @@ export function assessItem(
   const dated = records.filter((r) => r.issued_on);
   const best = [...dated].sort((a, b) => (b.issued_on ?? "").localeCompare(a.issued_on ?? ""))[0] ?? null;
   if (!best?.issued_on) return { state: "missing", best: null };
-  if (tenancyStart && best.issued_on < addDays(tenancyStart, -TENANCY_LEAD_DAYS)) {
-    return { state: "missing", best, outdated: true };
+  if (!isForCurrentTenancy(best.issued_on, tenancyStart)) return { state: "missing", best, outdated: true };
+
+  // Lateness is judged on the first protection for this tenancy: a deposit
+  // protected on time and later moved to another scheme was not late.
+  let late = false;
+  if (type === "deposit_protection" && tenancyStart) {
+    const first = dated
+      .map((r) => r.issued_on as IsoDate)
+      .filter((d) => isForCurrentTenancy(d, tenancyStart))
+      .sort()[0];
+    late = first > addDays(tenancyStart, DEPOSIT_PROTECTION_DAYS);
   }
-  const late =
-    type === "deposit_protection" && tenancyStart
-      ? best.issued_on > addDays(tenancyStart, DEPOSIT_PROTECTION_DAYS)
-      : false;
   return { state: "valid", best, late };
+}
+
+/** Whether a per-tenancy record was made for the current tenancy. */
+export function isForCurrentTenancy(doneOn: IsoDate | null, tenancyStart: IsoDate | null): boolean {
+  if (!doneOn) return false;
+  return !tenancyStart || doneOn >= addDays(tenancyStart, -TENANCY_LEAD_DAYS);
+}
+
+export function isPerTenancy(type: CertificateType): boolean {
+  return type !== "other" && COMPLIANCE_ITEMS[type].renewal === "tenancy";
 }
 
 /** A rented home in England needs EPC band E or better (MEES regulations). */

@@ -187,6 +187,18 @@ describe("assessCompliance", () => {
     expect(r.certificates.smoke_co_alarms).toBe("valid");
   });
 
+  it("does not flag a deposit protected on time and later moved to another scheme", () => {
+    const certs = [
+      ...input().certificates,
+      { type: "deposit_protection" as const, status: "confirmed" as const, issued_on: "2026-06-01", expires_on: null },
+    ];
+    const r = assessCompliance(input({ certificates: certs }));
+    expect(r.issues.map((i) => i.message)).not.toContain(
+      "Deposit was protected more than 30 days after the tenancy started",
+    );
+    expect(r.level).toBe("compliant");
+  });
+
   it("flags a deposit protected more than 30 days after the tenancy started", () => {
     const certs = input().certificates.map((c) =>
       c.type === "deposit_protection" ? { ...c, issued_on: "2026-02-15" } : c,

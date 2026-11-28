@@ -20,6 +20,8 @@ import {
   CHECK_TYPES,
   COMPLIANCE_ITEMS,
   isCheckType,
+  isForCurrentTenancy,
+  isPerTenancy,
   requiredCertificates,
 } from "@/lib/domain/certificates";
 import { formatUkDate, todayInLondon } from "@/lib/domain/dates";
@@ -27,7 +29,13 @@ import { registrationWindow } from "@/lib/domain/regions";
 import { registrationChecklist } from "@/lib/domain/registration";
 import { categoryLabel, formatPence, taxQuarterFor } from "@/lib/domain/tax";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { deleteTransaction, recordCheck, uploadCertificate, uploadReceipt } from "../../actions/documents";
+import {
+  deleteTransaction,
+  recordCheck,
+  rejectCertificate,
+  uploadCertificate,
+  uploadReceipt,
+} from "../../actions/documents";
 import { markRegistered, updateProperty } from "../../actions/properties";
 
 export const metadata: Metadata = { title: "Property" };
@@ -210,7 +218,8 @@ export default async function PropertyPage({ params }: PageProps<"/properties/[i
                 </thead>
                 <tbody>
                   {certificates.map((c) => {
-                    const check = isCheckType(c.type);
+                    const perTenancy = isPerTenancy(c.type);
+                    const current = perTenancy && isForCurrentTenancy(c.issued_on, property.tenancy_start);
                     return (
                       <tr key={c.id} className="border-t border-zinc-100">
                         <td className="px-5 py-2">
@@ -218,16 +227,22 @@ export default async function PropertyPage({ params }: PageProps<"/properties/[i
                           {c.file_name ? <span className="block text-xs text-zinc-500">{c.file_name}</span> : null}
                         </td>
                         <td className="px-5 py-2">
-                          {check || !c.expires_on
+                          {perTenancy
                             ? `Done ${formatUkDate(c.issued_on)}`
-                            : `Expires ${formatUkDate(c.expires_on)}`}
+                            : c.expires_on
+                              ? `Expires ${formatUkDate(c.expires_on)}`
+                              : formatUkDate(c.issued_on)}
                         </td>
                         <td className="px-5 py-2">
                           {c.status === "pending_review" ? (
                             <Badge tone="amber">Needs checking</Badge>
-                          ) : check || !c.expires_on ? (
-                            <Badge tone="green">Recorded</Badge>
-                          ) : (
+                          ) : perTenancy ? (
+                            current ? (
+                              <Badge tone="green">Current tenancy</Badge>
+                            ) : (
+                              <Badge>Earlier tenancy</Badge>
+                            )
+                          ) : c.type === "other" ? null : (
                             <CertBadge state={certificateState(c.expires_on, today)} />
                           )}
                         </td>
@@ -240,6 +255,15 @@ export default async function PropertyPage({ params }: PageProps<"/properties/[i
                             <a className="text-emerald-800 underline" href={`/api/files/certificates/${c.id}`} target="_blank" rel="noreferrer">
                               View
                             </a>
+                          ) : isCheckType(c.type) ? (
+                            // Checks have no review page, so this is the only way to correct one.
+                            <form action={rejectCertificate}>
+                              <input type="hidden" name="id" value={c.id} />
+                              <input type="hidden" name="property_id" value={property.id} />
+                              <button type="submit" className="text-red-700 underline">
+                                Remove
+                              </button>
+                            </form>
                           ) : null}
                         </td>
                       </tr>

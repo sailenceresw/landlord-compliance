@@ -43,8 +43,10 @@ select pg_temp.assert((select count(*) from public.landlords) = 1, 'alice sees h
 -- Checks (alarms, right to rent, tenant information) are dated records with no
 -- file; documents must have one.
 insert into public.certificates (property_id, type, status, issued_on, confirmed_by, confirmed_at)
-  values (:'prop_1', 'smoke_co_alarms', 'confirmed', '2027-01-01', '00000000-0000-0000-0000-00000000000a', now());
-select pg_temp.assert(true, 'a check can be recorded without a file');
+  values (:'prop_1', 'smoke_co_alarms', 'confirmed', '2027-01-01', '00000000-0000-0000-0000-00000000000a', now())
+  returning id as check_1 \gset
+select pg_temp.assert((select file_path is null and type = 'smoke_co_alarms' from public.certificates where id = :'check_1'),
+                      'a check can be recorded without a file');
 select set_config('test.prop_1', :'prop_1', false);
 do $$ begin
   insert into public.certificates (property_id, type, file_path)

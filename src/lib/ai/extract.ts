@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
+import { DOCUMENT_TYPES, type CertificateType } from "@/lib/domain/certificates";
 import { isIsoDate } from "@/lib/domain/dates";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/domain/tax";
 import { env } from "@/lib/env";
@@ -95,16 +96,9 @@ const isoOrNull = (d: string | null) => (d && isIsoDate(d) ? d : null);
 // ---------------------------------------------------------------------------
 
 export const CertificateExtraction = z.object({
-  type: z.enum([
-    "gas_safety",
-    "eicr",
-    "epc",
-    "hmo_licence",
-    "fire_risk_assessment",
-    "legionella_risk_assessment",
-    "deposit_protection",
-    "other",
-  ]),
+  // Every uploadable type from the rules table, so a new document item is
+  // recognisable as soon as it is added there (the prompt below names them).
+  type: z.enum(DOCUMENT_TYPES as [CertificateType, ...CertificateType[]]),
   property_address: z.string().nullable(),
   postcode: z.string().nullable(),
   issued_on: z.string().nullable().describe("Date of inspection or issue, YYYY-MM-DD"),
