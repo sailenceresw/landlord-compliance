@@ -44,6 +44,7 @@ export function PropertyFields({ property }: { property?: PropertyRow }) {
       <div className="flex flex-col gap-2 sm:col-span-2">
         <Checkbox name="has_gas" label="Has a gas supply (needs a gas safety certificate)" defaultChecked={property?.has_gas ?? true} />
         <Checkbox name="is_hmo" label="House in multiple occupation (HMO)" defaultChecked={property?.is_hmo} />
+        <Checkbox name="has_deposit" label="A deposit is taken (needs deposit protection)" defaultChecked={property?.has_deposit ?? true} />
       </div>
     </div>
   );

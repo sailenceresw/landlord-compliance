@@ -35,6 +35,7 @@ const PropertySchema = z.object({
     .refine((v) => v === null || (Number.isInteger(v) && v >= 0 && v <= 50), "Bedrooms must be 0 to 50"),
   has_gas: z.boolean(),
   is_hmo: z.boolean(),
+  has_deposit: z.boolean(),
   tenancy_type: text(80),
   tenancy_start: isoDateOrNull,
 });
@@ -48,6 +49,7 @@ function parseProperty(formData: FormData) {
     bedrooms: formData.get("bedrooms") ?? "",
     has_gas: formData.get("has_gas") === "on",
     is_hmo: formData.get("is_hmo") === "on",
+    has_deposit: formData.get("has_deposit") === "on",
     tenancy_type: formData.get("tenancy_type") ?? "",
     tenancy_start: formData.get("tenancy_start") ?? "",
   });

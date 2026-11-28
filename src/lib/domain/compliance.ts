@@ -1,6 +1,7 @@
 import {
+  assessItem,
   CERTIFICATE_LABELS,
-  certificateState,
+  COMPLIANCE_ITEMS,
   epcMeetsMinimum,
   requiredCertificates,
   type CertificateState,
@@ -15,11 +16,14 @@ export type ComplianceCertificate = {
   type: CertificateType;
   /** Only "confirmed" counts. AI suggestions awaiting review never do. */
   status: CertificateStatus;
+  issued_on?: IsoDate | null;
   expires_on: IsoDate | null;
   epc_rating?: string | null;
 };
 
-export type ComplianceInput = FieldContext & {
+export type ComplianceInput = Omit<FieldContext, "property"> & {
+  /** has_deposit is optional for callers that predate it; it defaults to true. */
+  property: FieldContext["property"] & { has_deposit?: boolean };
   registrationStatus: "not_started" | "in_progress" | "ready" | "registered";
   region: Pick<Region, "opensOn" | "deadline"> | null;
   /** Every certificate on the property; unconfirmed ones are ignored here. */
@@ -74,32 +78,41 @@ export function assessCompliance(input: ComplianceInput): ComplianceResult {
     }
   }
 
-  const required = requiredCertificates(input.property);
-  const perCert = 60 / required.length;
+  const required = requiredCertificates({
+    has_gas: input.property.has_gas,
+    is_hmo: input.property.is_hmo,
+    has_deposit: input.property.has_deposit ?? true,
+  });
+  const perItem = 60 / required.length;
   const states: ComplianceResult["certificates"] = {};
   // A person must confirm a certificate before it counts. Filtering here, not
   // in callers, means no caller can score a property on an AI guess.
   const confirmed = input.certificates.filter((c) => c.status === "confirmed");
 
   for (const type of required) {
-    // Use the latest-expiring confirmed certificate of each type.
-    const best = confirmed
-      .filter((c) => c.type === type)
-      .sort((a, b) => (b.expires_on ?? "").localeCompare(a.expires_on ?? ""))[0];
-    const state = certificateState(best?.expires_on, input.today);
+    const label = CERTIFICATE_LABELS[type];
+    const { state, best, outdated, late } = assessItem(
+      type,
+      confirmed.filter((c) => c.type === type),
+      input.property.tenancy_start,
+      input.today,
+    );
     states[type] = state;
 
-    if (state === "valid") score += perCert;
+    if (state === "valid") score += perItem;
     else if (state === "expiring") {
-      score += perCert / 2;
-      issues.push({ severity: "medium", message: `${CERTIFICATE_LABELS[type]} expires soon` });
+      score += perItem / 2;
+      issues.push({ severity: "medium", message: `${label} expires soon` });
+    } else if (outdated) {
+      issues.push({ severity: "high", message: `${label}: not recorded for the current tenancy` });
     } else {
-      issues.push({
-        severity: "high",
-        message: `${CERTIFICATE_LABELS[type]} ${state === "expired" ? "has expired" : "is missing"}`,
-      });
+      const done = COMPLIANCE_ITEMS[type].kind === "check" ? "not recorded" : "is missing";
+      issues.push({ severity: "high", message: `${label} ${state === "expired" ? "has expired" : done}` });
     }
 
+    if (late) {
+      issues.push({ severity: "high", message: "Deposit was protected more than 30 days after the tenancy started" });
+    }
     if (type === "epc" && best && epcMeetsMinimum(best.epc_rating) === false) {
       issues.push({ severity: "high", message: `EPC band ${best.epc_rating} is below the legal minimum of E` });
     }

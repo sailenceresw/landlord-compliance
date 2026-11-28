@@ -5,8 +5,15 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import type { ActionState } from "@/components/action-form";
 import { canExtract, extractCertificate, extractReceipt } from "@/lib/ai/extract";
-import { defaultExpiry } from "@/lib/domain/certificates";
-import { isIsoDate } from "@/lib/domain/dates";
+import {
+  CERTIFICATE_LABELS,
+  CHECK_TYPES,
+  COMPLIANCE_ITEMS,
+  defaultExpiry,
+  DOCUMENT_TYPES,
+  type CertificateType,
+} from "@/lib/domain/certificates";
+import { isIsoDate, todayInLondon } from "@/lib/domain/dates";
 import { isCategory, parseAmountToPence, taxQuarterFor } from "@/lib/domain/tax";
 import { getSession } from "@/lib/data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -83,7 +90,7 @@ export async function uploadCertificate(_: ActionState, formData: FormData): Pro
 const ConfirmSchema = z.object({
   id: z.uuid(),
   property_id: z.uuid(),
-  type: z.enum(["gas_safety", "eicr", "epc", "other"]),
+  type: z.enum(DOCUMENT_TYPES as [CertificateType, ...CertificateType[]]),
   issued_on: z.string().refine((v) => v === "" || isIsoDate(v), "Enter a valid issue date"),
   expires_on: z.string().refine((v) => v === "" || isIsoDate(v), "Enter a valid expiry date"),
   certificate_number: z.string().trim().max(80),
@@ -97,8 +104,13 @@ export async function confirmCertificate(_: ActionState, formData: FormData): Pr
   const d = parsed.data;
 
   const issued = d.issued_on || null;
-  const expires = d.expires_on || defaultExpiry(d.type, issued);
-  if (d.type !== "other" && !expires) return { error: "Enter the issue date or the expiry date." };
+  const perTenancy = d.type !== "other" && COMPLIANCE_ITEMS[d.type].renewal === "tenancy";
+  if (perTenancy && d.expires_on) {
+    return { error: `${CERTIFICATE_LABELS[d.type]} lasts for the tenancy and has no expiry date. Leave "Expires on" blank.` };
+  }
+  const expires = perTenancy ? null : d.expires_on || defaultExpiry(d.type, issued);
+  if (perTenancy && !issued) return { error: "Enter the date it was done." };
+  if (!perTenancy && d.type !== "other" && !expires) return { error: "Enter the issue date or the expiry date." };
   if (issued && expires && expires <= issued) return { error: "The expiry date must be after the issue date." };
 
   const supabase = await createSupabaseServerClient();
@@ -118,6 +130,40 @@ export async function confirmCertificate(_: ActionState, formData: FormData): Pr
   if (error) return { error: "Could not save the certificate." };
   revalidatePath(`/properties/${d.property_id}`);
   redirect(`/properties/${d.property_id}#certificates`);
+}
+
+const CheckSchema = z.object({
+  property_id: z.uuid(),
+  type: z.enum(CHECK_TYPES as [CertificateType, ...CertificateType[]]),
+  done_on: z.string().refine(isIsoDate, "Enter the date it was done"),
+});
+
+/**
+ * Records a check that has no document: smoke and CO alarms, right to rent,
+ * information given to the tenant. The person entering the date is the one
+ * confirming it, so it is saved as confirmed. No file is ever stored, which
+ * keeps tenants' ID documents out of the system.
+ */
+export async function recordCheck(_: ActionState, formData: FormData): Promise<ActionState> {
+  const session = await getSession();
+  const parsed = CheckSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const d = parsed.data;
+  if (d.done_on > todayInLondon()) return { error: "The date cannot be in the future." };
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.from("certificates").insert({
+    property_id: d.property_id,
+    type: d.type,
+    status: "confirmed",
+    issued_on: d.done_on,
+    file_path: null,
+    confirmed_by: session.userId,
+    confirmed_at: new Date().toISOString(),
+  });
+  if (error) return { error: "Could not save that check." };
+  revalidatePath(`/properties/${d.property_id}`);
+  return { message: "Saved." };
 }
 
 export async function rejectCertificate(formData: FormData) {

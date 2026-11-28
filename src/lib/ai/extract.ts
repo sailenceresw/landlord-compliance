@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
+import { DOCUMENT_TYPES, type CertificateType } from "@/lib/domain/certificates";
 import { isIsoDate } from "@/lib/domain/dates";
 import { EXPENSE_CATEGORIES, INCOME_CATEGORIES } from "@/lib/domain/tax";
 import { env } from "@/lib/env";
@@ -95,7 +96,9 @@ const isoOrNull = (d: string | null) => (d && isIsoDate(d) ? d : null);
 // ---------------------------------------------------------------------------
 
 export const CertificateExtraction = z.object({
-  type: z.enum(["gas_safety", "eicr", "epc", "other"]),
+  // Every uploadable type from the rules table, so a new document item is
+  // recognisable as soon as it is added there (the prompt below names them).
+  type: z.enum(DOCUMENT_TYPES as [CertificateType, ...CertificateType[]]),
   property_address: z.string().nullable(),
   postcode: z.string().nullable(),
   issued_on: z.string().nullable().describe("Date of inspection or issue, YYYY-MM-DD"),
@@ -113,7 +116,13 @@ Identify which document it is:
 - gas_safety: Landlord Gas Safety Record / CP12
 - eicr: Electrical Installation Condition Report
 - epc: Energy Performance Certificate
+- hmo_licence: a council licence for a house in multiple occupation (HMO)
+- fire_risk_assessment: a fire risk assessment report
+- legionella_risk_assessment: a legionella or water hygiene risk assessment
+- deposit_protection: a tenancy deposit protection certificate or prescribed information (DPS, TDS or mydeposits)
 - other: anything else
+For a deposit protection certificate, issued_on is the date the deposit was protected and expires_on is null.
+For an HMO licence, expires_on is the licence end date. For risk assessments, expires_on is the review date if printed.
 Extract the fields exactly as printed. Dates must be YYYY-MM-DD; UK documents write dates day first.
 If a field is not on the document, return null. Never guess an expiry date that is not printed.
 Set confidence to low if the image is blurred, cropped or the document type is unclear.`;
