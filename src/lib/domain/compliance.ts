@@ -4,6 +4,7 @@ import {
   epcMeetsMinimum,
   requiredCertificates,
   type CertificateState,
+  type CertificateStatus,
   type CertificateType,
 } from "./certificates";
 import type { IsoDate } from "./dates";
@@ -13,7 +14,7 @@ import { isReadyToRegister, type FieldContext } from "./registration";
 export type ComplianceCertificate = {
   type: CertificateType;
   /** Only "confirmed" counts. AI suggestions awaiting review never do. */
-  status: "pending_review" | "confirmed" | "rejected";
+  status: CertificateStatus;
   expires_on: IsoDate | null;
   epc_rating?: string | null;
 };

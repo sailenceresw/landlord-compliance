@@ -2,6 +2,9 @@ import { addMonths, daysBetween, type IsoDate } from "./dates";
 
 export type CertificateType = "gas_safety" | "eicr" | "epc" | "other";
 
+/** Mirrors the certificate_status enum in the database. */
+export type CertificateStatus = "pending_review" | "confirmed" | "rejected";
+
 export const CERTIFICATE_LABELS: Record<CertificateType, string> = {
   gas_safety: "Gas safety certificate",
   eicr: "Electrical safety report (EICR)",

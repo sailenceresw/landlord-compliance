@@ -2,7 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { assessCompliance, type ComplianceResult } from "@/lib/domain/compliance";
-import type { CertificateType } from "@/lib/domain/certificates";
+import type { CertificateStatus, CertificateType } from "@/lib/domain/certificates";
 import { todayInLondon } from "@/lib/domain/dates";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -52,7 +52,7 @@ export type CertificateRow = {
   id: string;
   property_id: string;
   type: CertificateType;
-  status: "pending_review" | "confirmed" | "rejected";
+  status: CertificateStatus;
   issued_on: string | null;
   expires_on: string | null;
   certificate_number: string | null;
