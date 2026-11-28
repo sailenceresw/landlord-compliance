@@ -80,7 +80,7 @@ You need Node 22 and a Supabase project in the London region.
    npx supabase db push
    ```
 
-3. In the Supabase dashboard, enable Google under Authentication > Providers if you want Google sign-in, and add `http://localhost:3000/auth/callback` to the redirect URLs.
+3. In the Supabase dashboard, add `http://localhost:3000/auth/callback` to the redirect URLs. For Google sign-in, also enable Google under Authentication > Providers, then set `GOOGLE_AUTH_ENABLED=true` in `.env.local` and in Vercel; the button stays hidden until you do.
 
 4. Copy the environment file and fill in your keys.
 

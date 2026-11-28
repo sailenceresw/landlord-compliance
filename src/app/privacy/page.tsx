@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { APP_NAME, DATA_CONTROLLER } from "@/lib/brand";
+import { env } from "@/lib/env";
 
 export const metadata: Metadata = {
   title: "Privacy notice",
@@ -64,6 +65,9 @@ const PROCESSORS: { name: string; purpose: string; data: string; location: strin
 export default function PrivacyPage() {
   const controller = DATA_CONTROLLER.name ?? `The operator of ${APP_NAME} (name ${TO_BE_ADDED})`;
   const contact = DATA_CONTROLLER.email;
+  // Describe Google only while Google sign-in is actually offered.
+  const google = env.googleAuthEnabled();
+  const processors = google ? PROCESSORS : PROCESSORS.filter((p) => p.name !== "Google");
 
   return (
     <main className="mx-auto w-full max-w-3xl px-6 py-12">
@@ -179,7 +183,7 @@ export default function PrivacyPage() {
               </tr>
             </thead>
             <tbody>
-              {PROCESSORS.map((p) => (
+              {processors.map((p) => (
                 <tr key={p.name} className="border-t border-zinc-100 align-top">
                   <td className="px-3 py-2 font-medium">{p.name}</td>
                   <td className="px-3 py-2">{p.purpose}</td>
@@ -225,7 +229,9 @@ export default function PrivacyPage() {
         <ul>
           <li>Each organisation can see only its own data. The database enforces this, not just the website.</li>
           <li>Documents are stored privately and opened only through links that expire after one minute.</li>
-          <li>Sign-in uses one-time email links or Google, so there are no passwords to leak.</li>
+          <li>
+            Sign-in uses one-time email links{google ? " or Google" : ""}, so there are no passwords to leak.
+          </li>
         </ul>
       </Section>
 

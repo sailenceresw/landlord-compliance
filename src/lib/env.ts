@@ -16,7 +16,7 @@ export const env = {
   supabaseSecretKey: () => process.env.SUPABASE_SECRET_KEY ?? required("SUPABASE_SERVICE_ROLE_KEY"),
   siteUrl: () => process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
   /** On only once the Google provider is set up in Supabase Auth. */
-  googleAuthEnabled: () => process.env.GOOGLE_AUTH_ENABLED === "true",
+  googleAuthEnabled: () => ["true", "1", "yes"].includes(process.env.GOOGLE_AUTH_ENABLED?.trim().toLowerCase() ?? ""),
   anthropicKey: () => required("ANTHROPIC_API_KEY"),
   anthropicModel: () => process.env.ANTHROPIC_MODEL ?? "claude-sonnet-5-5",
   resendKey: () => process.env.RESEND_API_KEY ?? null,
