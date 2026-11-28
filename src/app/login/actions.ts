@@ -30,6 +30,8 @@ export async function sendMagicLink(_: ActionState, formData: FormData): Promise
 }
 
 export async function signInWithGoogle(formData: FormData) {
+  // The button is hidden when Google is off, but the action is still reachable.
+  if (!env.googleAuthEnabled()) redirect("/login?error=google");
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
