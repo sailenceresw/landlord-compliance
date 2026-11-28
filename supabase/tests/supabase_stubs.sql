@@ -40,4 +40,8 @@ grant usage on schema public, auth, storage to anon, authenticated, service_role
 grant execute on all functions in schema auth to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+-- Supabase also lets anon and authenticated execute every new public function
+-- (and Postgres grants EXECUTE to PUBLIC). Mirror that so the tests catch a
+-- function that is accidentally callable at /rest/v1/rpc/<name>.
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 grant all on storage.objects to authenticated;
