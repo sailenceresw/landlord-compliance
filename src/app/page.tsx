@@ -1,5 +1,6 @@
 import { PostcodeChecker } from "@/components/postcode-checker";
 import { ButtonLink } from "@/components/ui";
+import { WaitlistForm } from "@/components/waitlist-form";
 import { APP_NAME } from "@/lib/brand";
 import { formatUkDate } from "@/lib/domain/dates";
 import { REGIONS } from "@/lib/domain/regions";
@@ -23,9 +24,9 @@ export default function Home() {
             quarterly figures ready for Making Tax Digital.
           </p>
           <div className="mt-6 flex gap-3">
-            <ButtonLink href="/login">For letting agents</ButtonLink>
+            <ButtonLink href="#pilot">Join the pilot</ButtonLink>
             <ButtonLink href="/login" variant="secondary">
-              For landlords
+              Sign in
             </ButtonLink>
           </div>
         </div>
@@ -74,6 +75,15 @@ export default function Home() {
             <p className="mt-1 text-sm text-zinc-600">{body}</p>
           </div>
         ))}
+      </section>
+
+      <section id="pilot" className="mt-16 scroll-mt-8 rounded-lg border border-zinc-200 bg-white p-6 md:p-8">
+        <h2 className="text-xl font-semibold">Join the pilot</h2>
+        <p className="mb-6 mt-1 max-w-2xl text-sm text-zinc-600">
+          We are working with a small group of letting agents, accountants and landlords before launch. Tell us
+          about your portfolio and we will be in touch.
+        </p>
+        <WaitlistForm />
       </section>
     </main>
   );

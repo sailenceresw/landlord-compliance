@@ -175,6 +175,35 @@ exception when insufficient_privilege then
   raise notice 'ok: anon cannot call access helpers';
 end $$;
 
+-- Anyone can join the waitlist, but nobody can read it through the API.
+insert into public.waitlist (email, name, role, portfolio_size, wants_pilot)
+  values ('agent@lettings.test', 'Pat Agent', 'agent', 120, true);
+select pg_temp.assert(true, 'anon can join the waitlist');
+do $$ begin
+  perform count(*) from public.waitlist;
+  raise exception 'FAIL: anon read the waitlist';
+exception when insufficient_privilege then
+  raise notice 'ok: anon cannot read the waitlist';
+end $$;
+do $$ begin
+  insert into public.waitlist (email, name, role) values ('AGENT@lettings.test', 'Pat Again', 'agent');
+  raise exception 'FAIL: duplicate waitlist email accepted';
+exception when unique_violation then
+  raise notice 'ok: one waitlist sign-up per email, any case';
+end $$;
+do $$ begin
+  insert into public.waitlist (email, name, role, created_at) values ('x@y.test', 'X', 'landlord', '2020-01-01');
+  raise exception 'FAIL: created_at was client-writable';
+exception when insufficient_privilege then
+  raise notice 'ok: waitlist timestamps are not client-writable';
+end $$;
+do $$ begin
+  insert into public.waitlist (email, name, role) values ('x@y.test', 'X', 'tenant');
+  raise exception 'FAIL: unknown waitlist role accepted';
+exception when check_violation then
+  raise notice 'ok: waitlist role is checked';
+end $$;
+
 -- Signed-in users can call the app RPCs but not the internal lookups, which
 -- would reveal which organisation owns any property id they know.
 reset role;
@@ -185,6 +214,12 @@ do $$ begin
   raise exception 'FAIL: signed-in user called property_org';
 exception when insufficient_privilege then
   raise notice 'ok: property_org is internal only';
+end $$;
+do $$ begin
+  perform count(*) from public.waitlist;
+  raise exception 'FAIL: signed-in user read the waitlist';
+exception when insufficient_privilege then
+  raise notice 'ok: signed-in users cannot read the waitlist';
 end $$;
 
 reset role;
